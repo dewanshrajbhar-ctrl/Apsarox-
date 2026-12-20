@@ -14,7 +14,9 @@ data class EmployeeEntity(
     val salary: Double,
     val hrs: Double = 8.0,
     val offDaysJson: String = "[0]", // JSON array of day of week integers: 0=Sun, 1=Mon, etc.
-    val active: Boolean = true
+    val active: Boolean = true,
+    val phone: String = "",
+    val salaryType: String = "Monthly" // Monthly, Hourly, Daily
 )
 
 @Entity(tableName = "attendance", primaryKeys = ["employeeId", "date"])
@@ -52,6 +54,37 @@ data class AdvanceEntity(
     val employeeId: String,
     val date: String,          // YYYY-MM-DD
     val amount: Double,
+    val note: String = ""
+)
+
+@Entity(tableName = "deductions")
+data class DeductionEntity(
+    @PrimaryKey val id: String,
+    val employeeId: String,
+    val date: String,          // YYYY-MM-DD
+    val amount: Double,
+    val type: String = "PF",   // PF, ESI, Others
+    val note: String = ""
+)
+
+@Entity(tableName = "allowances")
+data class AllowanceEntity(
+    @PrimaryKey val id: String,
+    val employeeId: String,
+    val date: String,          // YYYY-MM-DD
+    val amount: Double,
+    val type: String = "Bonus", // Bonus, Travel, Allowance, Others
+    val note: String = ""
+)
+
+@Entity(tableName = "payments")
+data class PaymentEntity(
+    @PrimaryKey val id: String,
+    val employeeId: String,
+    val monthKey: String,      // YYYY-MM cycle key
+    val date: String,          // YYYY-MM-DD
+    val amount: Double,
+    val method: String = "UPI", // UPI, Bank, Cash, Online
     val note: String = ""
 )
 
@@ -124,7 +157,14 @@ data class SalarySummary(
     val earnedSalary: Double,
     val loanEmi: Double,
     val advanceDeduction: Double,
-    val netSalary: Double
+    val netSalary: Double,
+    val allowancesTotal: Double = 0.0,
+    val pfDeduction: Double = 0.0,
+    val esiDeduction: Double = 0.0,
+    val otherDeduction: Double = 0.0,
+    val paymentsMade: Double = 0.0,
+    val previousClosingBalance: Double = 0.0,
+    val totalPending: Double = 0.0
 )
 
 data class RestoreResult(

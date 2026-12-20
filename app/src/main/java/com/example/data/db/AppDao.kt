@@ -134,6 +134,69 @@ interface AdvanceDao {
 }
 
 @Dao
+interface DeductionDao {
+    @Query("SELECT * FROM deductions ORDER BY date DESC")
+    fun getAllDeductions(): Flow<List<DeductionEntity>>
+
+    @Query("SELECT * FROM deductions ORDER BY date DESC")
+    suspend fun getAllDeductionsList(): List<DeductionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOrUpdate(deduction: DeductionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(deductions: List<DeductionEntity>)
+
+    @Query("DELETE FROM deductions WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM deductions")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface AllowanceDao {
+    @Query("SELECT * FROM allowances ORDER BY date DESC")
+    fun getAllAllowances(): Flow<List<AllowanceEntity>>
+
+    @Query("SELECT * FROM allowances ORDER BY date DESC")
+    suspend fun getAllAllowancesList(): List<AllowanceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOrUpdate(allowance: AllowanceEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(allowances: List<AllowanceEntity>)
+
+    @Query("DELETE FROM allowances WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM allowances")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface PaymentDao {
+    @Query("SELECT * FROM payments ORDER BY date DESC")
+    fun getAllPayments(): Flow<List<PaymentEntity>>
+
+    @Query("SELECT * FROM payments ORDER BY date DESC")
+    suspend fun getAllPaymentsList(): List<PaymentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOrUpdate(payment: PaymentEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(payments: List<PaymentEntity>)
+
+    @Query("DELETE FROM payments WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM payments")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface SettingsDao {
     @Query("SELECT * FROM company_settings WHERE id = 1 LIMIT 1")
     fun getSettings(): Flow<CompanySettingsEntity?>

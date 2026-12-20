@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.ApsaRoxBrandBadge
 import com.example.ui.screens.*
 import com.example.ui.theme.BrandPrimary
 import com.example.ui.theme.MyApplicationTheme
@@ -57,15 +58,20 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppScreen(viewModel: ApsaRoxViewModel) {
     val currentTab by viewModel.currentTab.collectAsState()
+    val ledgerEmployeeId by viewModel.ledgerEmployeeId.collectAsState()
     val notification by viewModel.notification.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showSecurityDialog by remember { mutableStateOf(false) }
 
-    // Handle back button: if not on DASHBOARD, return to DASHBOARD
-    BackHandler(enabled = currentTab != AppNavTab.DASHBOARD) {
-        viewModel.currentTab.value = AppNavTab.DASHBOARD
+    // Handle back button: close ledger first, otherwise return to DASHBOARD
+    BackHandler(enabled = ledgerEmployeeId != null || currentTab != AppNavTab.DASHBOARD) {
+        if (ledgerEmployeeId != null) {
+            viewModel.closeStaffLedger()
+        } else {
+            viewModel.currentTab.value = AppNavTab.DASHBOARD
+        }
     }
 
     // Show snackbar when notification state changes
@@ -87,11 +93,10 @@ fun MainAppScreen(viewModel: ApsaRoxViewModel) {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "🧾 ${settings.companyName}",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 19.sp,
-                            color = MaterialTheme.colorScheme.onSurface
+                        ApsaRoxBrandBadge(
+                            companyName = settings.companyName,
+                            iconSize = 30.dp,
+                            fontSize = 19.sp
                         )
                         Spacer(Modifier.width(8.dp))
                         Surface(
@@ -100,11 +105,11 @@ fun MainAppScreen(viewModel: ApsaRoxViewModel) {
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f))
                         ) {
                             Text(
-                                text = currentTab.title,
+                                text = if (ledgerEmployeeId != null) "Ledger" else currentTab.title,
                                 color = MaterialTheme.colorScheme.secondary,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     }
@@ -165,10 +170,13 @@ fun MainAppScreen(viewModel: ApsaRoxViewModel) {
                 )
 
                 tabs.forEach { (tab, icon) ->
-                    val isSelected = currentTab == tab
+                    val isSelected = currentTab == tab && ledgerEmployeeId == null
                     NavigationBarItem(
                         selected = isSelected,
-                        onClick = { viewModel.currentTab.value = tab },
+                        onClick = {
+                            viewModel.closeStaffLedger()
+                            viewModel.currentTab.value = tab
+                        },
                         icon = {
                             Icon(
                                 imageVector = icon,
@@ -202,13 +210,18 @@ fun MainAppScreen(viewModel: ApsaRoxViewModel) {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (currentTab) {
-                AppNavTab.DASHBOARD -> DashboardAttendanceScreen(viewModel)
-                AppNavTab.PAYROLL -> PayrollFinanceScreen(viewModel)
-                AppNavTab.EMPLOYEES -> EmployeesHolidaysScreen(viewModel)
-                AppNavTab.REPORTS -> ReportsScreen(viewModel)
-                AppNavTab.GEMINI_AI -> GeminiCopilotScreen(viewModel)
-                AppNavTab.SETTINGS -> SettingsScreen(viewModel)
+            val activeLedgerId = ledgerEmployeeId
+            if (activeLedgerId != null) {
+                StaffLedgerScreen(employeeId = activeLedgerId, viewModel = viewModel)
+            } else {
+                when (currentTab) {
+                    AppNavTab.DASHBOARD -> DashboardAttendanceScreen(viewModel)
+                    AppNavTab.PAYROLL -> PayrollFinanceScreen(viewModel)
+                    AppNavTab.EMPLOYEES -> EmployeesHolidaysScreen(viewModel)
+                    AppNavTab.REPORTS -> ReportsScreen(viewModel)
+                    AppNavTab.GEMINI_AI -> GeminiCopilotScreen(viewModel)
+                    AppNavTab.SETTINGS -> SettingsScreen(viewModel)
+                }
             }
         }
     }

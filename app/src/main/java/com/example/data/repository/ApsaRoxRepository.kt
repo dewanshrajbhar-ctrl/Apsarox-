@@ -18,6 +18,9 @@ class ApsaRoxRepository(private val database: AppDatabase) {
     val holidays: Flow<List<HolidayEntity>> = database.holidayDao().getAllHolidays()
     val loans: Flow<List<LoanEntity>> = database.loanDao().getAllLoans()
     val advances: Flow<List<AdvanceEntity>> = database.advanceDao().getAllAdvances()
+    val deductions: Flow<List<DeductionEntity>> = database.deductionDao().getAllDeductions()
+    val allowances: Flow<List<AllowanceEntity>> = database.allowanceDao().getAllAllowances()
+    val payments: Flow<List<PaymentEntity>> = database.paymentDao().getAllPayments()
     val settings: Flow<CompanySettingsEntity?> = database.settingsDao().getSettings()
 
     fun getMonthAttendance(empId: String, monthPrefix: String): Flow<List<AttendanceEntity>> =
@@ -67,6 +70,30 @@ class ApsaRoxRepository(private val database: AppDatabase) {
         database.advanceDao().deleteById(id)
     }
 
+    suspend fun insertOrUpdateDeduction(deduction: DeductionEntity) {
+        database.deductionDao().insertOrUpdate(deduction)
+    }
+
+    suspend fun deleteDeduction(id: String) {
+        database.deductionDao().deleteById(id)
+    }
+
+    suspend fun insertOrUpdateAllowance(allowance: AllowanceEntity) {
+        database.allowanceDao().insertOrUpdate(allowance)
+    }
+
+    suspend fun deleteAllowance(id: String) {
+        database.allowanceDao().deleteById(id)
+    }
+
+    suspend fun insertOrUpdatePayment(payment: PaymentEntity) {
+        database.paymentDao().insertOrUpdate(payment)
+    }
+
+    suspend fun deletePayment(id: String) {
+        database.paymentDao().deleteById(id)
+    }
+
     suspend fun punch(empId: String, isCheckIn: Boolean): Result<AttendanceEntity> {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
         val nowTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
@@ -111,10 +138,13 @@ class ApsaRoxRepository(private val database: AppDatabase) {
         val hols = database.holidayDao().getAllHolidaysList()
         val loans = database.loanDao().getAllLoansList()
         val advs = database.advanceDao().getAllAdvancesList()
+        val deds = database.deductionDao().getAllDeductionsList()
+        val allows = database.allowanceDao().getAllAllowancesList()
+        val pays = database.paymentDao().getAllPaymentsList()
         val cfg = database.settingsDao().getSettingsSync() ?: CompanySettingsEntity()
 
         val root = JSONObject()
-        root.put("schemaVersion", 1)
+        root.put("schemaVersion", 2)
         root.put("exportedAt", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
         root.put("company", cfg.companyName)
 
@@ -148,6 +178,8 @@ class ApsaRoxRepository(private val database: AppDatabase) {
                 put("hrs", e.hrs)
                 put("offDaysJson", e.offDaysJson)
                 put("active", e.active)
+                put("phone", e.phone)
+                put("salaryType", e.salaryType)
             }
             empArr.put(o)
         }
@@ -207,6 +239,52 @@ class ApsaRoxRepository(private val database: AppDatabase) {
         }
         root.put("advances", advArr)
 
+        val dedArr = JSONArray()
+        deds.forEach { d ->
+            dedArr.put(
+                JSONObject().apply {
+                    put("id", d.id)
+                    put("employeeId", d.employeeId)
+                    put("date", d.date)
+                    put("amount", d.amount)
+                    put("type", d.type)
+                    put("note", d.note)
+                }
+            )
+        }
+        root.put("deductions", dedArr)
+
+        val allowArr = JSONArray()
+        allows.forEach { al ->
+            allowArr.put(
+                JSONObject().apply {
+                    put("id", al.id)
+                    put("employeeId", al.employeeId)
+                    put("date", al.date)
+                    put("amount", al.amount)
+                    put("type", al.type)
+                    put("note", al.note)
+                }
+            )
+        }
+        root.put("allowances", allowArr)
+
+        val payArr = JSONArray()
+        pays.forEach { p ->
+            payArr.put(
+                JSONObject().apply {
+                    put("id", p.id)
+                    put("employeeId", p.employeeId)
+                    put("monthKey", p.monthKey)
+                    put("date", p.date)
+                    put("amount", p.amount)
+                    put("method", p.method)
+                    put("note", p.note)
+                }
+            )
+        }
+        root.put("payments", payArr)
+
         CryptoManager.encryptWithPassword(root.toString(), passphrase, cfg.companyName)
     }
 
@@ -254,7 +332,9 @@ class ApsaRoxRepository(private val database: AppDatabase) {
                         salary = o.getDouble("salary"),
                         hrs = o.optDouble("hrs", 8.0),
                         offDaysJson = o.optString("offDaysJson", "[0]"),
-                        active = o.optBoolean("active", true)
+                        active = o.optBoolean("active", true),
+                        phone = o.optString("phone", ""),
+                        salaryType = o.optString("salaryType", "Monthly")
                     )
                 )
             }
@@ -321,17 +401,72 @@ class ApsaRoxRepository(private val database: AppDatabase) {
                 )
             }
 
+            val dedList = mutableListOf<DeductionEntity>()
+            val dedArr = root.optJSONArray("deductions") ?: JSONArray()
+            for (i in 0 until dedArr.length()) {
+                val o = dedArr.getJSONObject(i)
+                dedList.add(
+                    DeductionEntity(
+                        id = o.getString("id"),
+                        employeeId = o.getString("employeeId"),
+                        date = o.getString("date"),
+                        amount = o.getDouble("amount"),
+                        type = o.optString("type", "PF"),
+                        note = o.optString("note", "")
+                    )
+                )
+            }
+
+            val allowList = mutableListOf<AllowanceEntity>()
+            val allowArr = root.optJSONArray("allowances") ?: JSONArray()
+            for (i in 0 until allowArr.length()) {
+                val o = allowArr.getJSONObject(i)
+                allowList.add(
+                    AllowanceEntity(
+                        id = o.getString("id"),
+                        employeeId = o.getString("employeeId"),
+                        date = o.getString("date"),
+                        amount = o.getDouble("amount"),
+                        type = o.optString("type", "Bonus"),
+                        note = o.optString("note", "")
+                    )
+                )
+            }
+
+            val payList = mutableListOf<PaymentEntity>()
+            val payArr = root.optJSONArray("payments") ?: JSONArray()
+            for (i in 0 until payArr.length()) {
+                val o = payArr.getJSONObject(i)
+                payList.add(
+                    PaymentEntity(
+                        id = o.getString("id"),
+                        employeeId = o.getString("employeeId"),
+                        monthKey = o.optString("monthKey", o.getString("date").take(7)),
+                        date = o.getString("date"),
+                        amount = o.getDouble("amount"),
+                        method = o.optString("method", "UPI"),
+                        note = o.optString("note", "")
+                    )
+                )
+            }
+
             database.employeeDao().deleteAll()
             database.attendanceDao().deleteAll()
             database.holidayDao().deleteAll()
             database.loanDao().deleteAll()
             database.advanceDao().deleteAll()
+            database.deductionDao().deleteAll()
+            database.allowanceDao().deleteAll()
+            database.paymentDao().deleteAll()
 
             if (empList.isNotEmpty()) database.employeeDao().insertAll(empList)
             if (attList.isNotEmpty()) database.attendanceDao().insertAll(attList)
             if (holList.isNotEmpty()) database.holidayDao().insertAll(holList)
             if (loanList.isNotEmpty()) database.loanDao().insertAll(loanList)
             if (advList.isNotEmpty()) database.advanceDao().insertAll(advList)
+            if (dedList.isNotEmpty()) database.deductionDao().insertAll(dedList)
+            if (allowList.isNotEmpty()) database.allowanceDao().insertAll(allowList)
+            if (payList.isNotEmpty()) database.paymentDao().insertAll(payList)
 
             Result.success(
                 RestoreResult(
@@ -542,7 +677,11 @@ class ApsaRoxRepository(private val database: AppDatabase) {
         monthSummary: MonthSummary,
         loans: List<LoanEntity>,
         advances: List<AdvanceEntity>,
-        settings: CompanySettingsEntity
+        settings: CompanySettingsEntity,
+        deductions: List<DeductionEntity> = emptyList(),
+        allowances: List<AllowanceEntity> = emptyList(),
+        payments: List<PaymentEntity> = emptyList(),
+        previousClosingBalance: Double = 0.0
     ): SalarySummary {
         val denominator = when (settings.method) {
             "working" -> monthSummary.workingDays.toDouble()
@@ -572,23 +711,41 @@ class ApsaRoxRepository(private val database: AppDatabase) {
         var loanEmi = 0.0
         val targetMonthIndex = (year * 12) + month
         loans.filter { it.employeeId == employee.id }.forEach { loan ->
-            val startParts = loan.startMonth.split("-").map { it.toInt() }
-            val loanStartMonthIndex = (startParts[0] * 12) + startParts[1]
-            val totalEmis = Math.ceil(loan.amount / loan.emi).toInt()
-            val monthDiff = targetMonthIndex - loanStartMonthIndex
-            if (monthDiff in 0 until totalEmis) {
-                val remainingBal = loan.amount - (monthDiff * loan.emi)
-                loanEmi += Math.min(loan.emi, remainingBal)
+            val startParts = loan.startMonth.split("-").mapNotNull { it.toIntOrNull() }
+            if (startParts.size == 2 && loan.emi > 0) {
+                val loanStartMonthIndex = (startParts[0] * 12) + startParts[1]
+                val totalEmis = Math.ceil(loan.amount / loan.emi).toInt()
+                val monthDiff = targetMonthIndex - loanStartMonthIndex
+                if (monthDiff in 0 until totalEmis) {
+                    val remainingBal = loan.amount - (monthDiff * loan.emi)
+                    loanEmi += Math.min(loan.emi, remainingBal)
+                }
             }
         }
 
-        // Advance in this month
         val monthPrefix = String.format("%04d-%02d", year, month)
         val advanceTotal = advances
             .filter { it.employeeId == employee.id && it.date.startsWith(monthPrefix) }
             .sumOf { it.amount }
 
-        val netSalary = (earnedSalary + otAmount - lateDeduction - loanEmi - advanceTotal).coerceAtLeast(0.0)
+        val monthDeductions = deductions.filter { it.employeeId == employee.id && it.date.startsWith(monthPrefix) }
+        val pfDeduction = monthDeductions.filter { it.type.equals("PF", ignoreCase = true) }.sumOf { it.amount }
+        val esiDeduction = monthDeductions.filter { it.type.equals("ESI", ignoreCase = true) }.sumOf { it.amount }
+        val otherDeduction = monthDeductions.filter {
+            !it.type.equals("PF", ignoreCase = true) && !it.type.equals("ESI", ignoreCase = true)
+        }.sumOf { it.amount }
+
+        val allowancesTotal = allowances
+            .filter { it.employeeId == employee.id && it.date.startsWith(monthPrefix) }
+            .sumOf { it.amount }
+
+        val paymentsMade = payments
+            .filter { it.employeeId == employee.id && (it.monthKey == monthPrefix || it.date.startsWith(monthPrefix)) }
+            .sumOf { it.amount }
+
+        val totalDeductions = lateDeduction + loanEmi + advanceTotal + pfDeduction + esiDeduction + otherDeduction
+        val netSalary = (earnedSalary + otAmount + allowancesTotal - totalDeductions).coerceAtLeast(0.0)
+        val totalPending = (netSalary + previousClosingBalance - paymentsMade).coerceAtLeast(0.0)
 
         return SalarySummary(
             employee = employee,
@@ -603,7 +760,14 @@ class ApsaRoxRepository(private val database: AppDatabase) {
             earnedSalary = earnedSalary,
             loanEmi = loanEmi,
             advanceDeduction = advanceTotal,
-            netSalary = netSalary
+            netSalary = netSalary,
+            allowancesTotal = allowancesTotal,
+            pfDeduction = pfDeduction,
+            esiDeduction = esiDeduction,
+            otherDeduction = otherDeduction,
+            paymentsMade = paymentsMade,
+            previousClosingBalance = previousClosingBalance,
+            totalPending = totalPending
         )
     }
 

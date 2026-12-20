@@ -47,13 +47,17 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
     val selectedYear = MutableStateFlow(2026)
     val selectedMonth = MutableStateFlow(9) // September 2026 default to match sample data
     val selectedEmployeeId = MutableStateFlow<String?>("e0")
+    val ledgerEmployeeId = MutableStateFlow<String?>(null) // Non-null opens Staff Profile & Ledger screen
+    val dashboardSubMode = MutableStateFlow("daily") // "daily" (team sheet) or "monthly" (individual)
+    val selectedDailyDate = MutableStateFlow("2026-09-25") // Default to rich sample date
+    val dailySearchQuery = MutableStateFlow("")
     val attendanceViewMode = MutableStateFlow("table") // "table" or "calendar"
     val employeeSearchQuery = MutableStateFlow("")
     val employeeDeptFilter = MutableStateFlow("")
     val employeeStatusFilter = MutableStateFlow("")
 
     // Reports filter
-    val reportType = MutableStateFlow("monthly") // daily, monthly, employee, overtime, late, absence, salary
+    val reportType = MutableStateFlow("payments") // payments, monthly, daily, employee, overtime, late, absence, salary
     val reportFromDate = MutableStateFlow("2026-09-01")
     val reportToDate = MutableStateFlow("2026-09-30")
     val reportDeptFilter = MutableStateFlow("")
@@ -67,6 +71,9 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
     val holidays = repository.holidays.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val loans = repository.loans.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val advances = repository.advances.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val deductions = repository.deductions.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val allowances = repository.allowances.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val payments = repository.payments.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val settings = repository.settings.map { it ?: CompanySettingsEntity() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, CompanySettingsEntity())
 
@@ -100,7 +107,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         notification.value = null
     }
 
-    // Punch IN / OUT
+    // Punch IN / OUT for today
     fun punch(employeeId: String, isCheckIn: Boolean) {
         viewModelScope.launch {
             val result = repository.punch(employeeId, isCheckIn)
@@ -114,7 +121,100 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // Mark status directly (e.g. Leave, Holiday, Absent)
+    // Punch IN / OUT on any chosen date (used by Daily Team Attendance screen)
+    fun punchEmployeeOnDate(employeeId: String, date: String, isCheckIn: Boolean) {
+        viewModelScope.launch {
+            val nowTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            val existing = currentMonthAttendance.value.find { it.employeeId == employeeId && it.date == date }
+                ?: AttendanceEntity(employeeId = employeeId, date = date, punchesJson = "[]")
+            val punches = ApsaRoxRepository.parsePunches(existing.punchesJson).toMutableList()
+            val isOdd = punches.size % 2 != 0
+            if (isCheckIn && isOdd) {
+                showNotification("Already punched IN. Tap Punch Out first.", true)
+                return@launch
+            }
+            if (!isCheckIn && !isOdd) {
+                punches.add(settings.value.startTime)
+            }
+            punches.add(nowTime)
+            repository.updateAttendanceRecord(
+                existing.copy(punchesJson = JSONArray(punches).toString(), manualStatus = "")
+            )
+            val empName = employees.value.find { it.id == employeeId }?.name ?: "Staff"
+            showNotification("${if (isCheckIn) "Punched IN" else "Punched OUT"} $empName at $nowTime")
+        }
+    }
+
+    fun shiftDailyDate(deltaDays: Int) {
+        try {
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val date = sdf.parse(selectedDailyDate.value) ?: Date()
+            val cal = Calendar.getInstance().apply {
+                time = date
+                add(Calendar.DAY_OF_MONTH, deltaDays)
+            }
+            val newDateStr = sdf.format(cal.time)
+            selectedDailyDate.value = newDateStr
+            val newYear = cal.get(Calendar.YEAR)
+            val newMonth = cal.get(Calendar.MONTH) + 1
+            if (selectedYear.value != newYear) selectedYear.value = newYear
+            if (selectedMonth.value != newMonth) selectedMonth.value = newMonth
+        } catch (_: Exception) {}
+    }
+
+    // Deduction, Allowance, Payment CRUD
+    fun saveDeduction(deduction: DeductionEntity) {
+        viewModelScope.launch {
+            repository.insertOrUpdateDeduction(deduction)
+            showNotification("Saved ${deduction.type} deduction of ₹${deduction.amount.toInt()}")
+        }
+    }
+
+    fun deleteDeduction(id: String) {
+        viewModelScope.launch {
+            repository.deleteDeduction(id)
+            showNotification("Deduction removed")
+        }
+    }
+
+    fun saveAllowance(allowance: AllowanceEntity) {
+        viewModelScope.launch {
+            repository.insertOrUpdateAllowance(allowance)
+            showNotification("Saved ${allowance.type} allowance of ₹${allowance.amount.toInt()}")
+        }
+    }
+
+    fun deleteAllowance(id: String) {
+        viewModelScope.launch {
+            repository.deleteAllowance(id)
+            showNotification("Allowance removed")
+        }
+    }
+
+    fun savePayment(payment: PaymentEntity) {
+        viewModelScope.launch {
+            repository.insertOrUpdatePayment(payment)
+            showNotification("Recorded ₹${payment.amount.toInt()} payment (${payment.method})")
+        }
+    }
+
+    fun deletePayment(id: String) {
+        viewModelScope.launch {
+            repository.deletePayment(id)
+            showNotification("Payment removed")
+        }
+    }
+
+    fun openStaffLedger(employeeId: String) {
+        selectedEmployeeId.value = employeeId
+        ledgerEmployeeId.value = employeeId
+    }
+
+    fun closeStaffLedger() {
+        ledgerEmployeeId.value = null
+    }
+
+    // Mark status directly (e.g. Leave, Holiday, Absent, WFH, Half Day)
     fun markStatus(employeeId: String, date: String, status: String) {
         viewModelScope.launch {
             val current = currentMonthAttendance.value.find { it.employeeId == employeeId && it.date == date }
@@ -122,6 +222,57 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
             val updated = current.copy(manualStatus = status)
             repository.updateAttendanceRecord(updated)
             showNotification("Status marked as $status for $date")
+        }
+    }
+
+    // Bulk mark all active employees Present for today with standard shift hours
+    fun bulkMarkAllPresentToday() {
+        viewModelScope.launch {
+            val today = getTodayString()
+            val cfg = settings.value
+            val defaultPunches = JSONArray(listOf(cfg.startTime, cfg.endTime)).toString()
+            val activeStaff = employees.value.filter { it.active }
+            activeStaff.forEach { emp ->
+                val existing = currentMonthAttendance.value.find { it.employeeId == emp.id && it.date == today }
+                val updated = (existing ?: AttendanceEntity(employeeId = emp.id, date = today)).copy(
+                    punchesJson = defaultPunches,
+                    manualStatus = "Present"
+                )
+                repository.updateAttendanceRecord(updated)
+            }
+            showNotification("Marked all ${activeStaff.size} active staff Present for $today")
+        }
+    }
+
+    // Auto-fill standard shift attendance for working days of the selected month for an employee
+    fun autoFillMonthForEmployee(employeeId: String) {
+        viewModelScope.launch {
+            val emp = employees.value.find { it.id == employeeId } ?: return@launch
+            val y = selectedYear.value
+            val m = selectedMonth.value
+            val cfg = settings.value
+            val hols = holidays.value
+            val today = getTodayString()
+            val attMap = currentMonthAttendance.value.filter { it.employeeId == employeeId }.associateBy { it.date }
+            val (_, days) = repository.calculateMonthSummary(emp, y, m, attMap, hols, cfg, today)
+            val defaultPunches = JSONArray(listOf(cfg.startTime, cfg.endTime)).toString()
+            var filledCount = 0
+            days.forEach { day ->
+                if (!day.isOffDay && day.holidayName == null && day.punches.isEmpty() && day.status != "Leave") {
+                    repository.updateAttendanceRecord(
+                        AttendanceEntity(
+                            employeeId = employeeId,
+                            date = day.date,
+                            punchesJson = defaultPunches,
+                            breakMinutes = 60,
+                            manualStatus = "Present",
+                            notes = "Auto-filled shift"
+                        )
+                    )
+                    filledCount++
+                }
+            }
+            showNotification("Auto-filled $filledCount working days for ${emp.name}")
         }
     }
 
@@ -438,15 +589,59 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
     fun getSalarySummaries(): List<SalarySummary> {
         val y = selectedYear.value
         val m = selectedMonth.value
-        val attMap = currentMonthAttendance.value.associateBy { it.date }
+        val allMonthAtt = currentMonthAttendance.value
         val hols = holidays.value
         val cfg = settings.value
         val today = getTodayString()
 
         return employees.value.filter { it.active }.map { emp ->
-            val (summary, _) = repository.calculateMonthSummary(emp, y, m, attMap, hols, cfg, today)
-            repository.calculateSalary(emp, y, m, summary, loans.value, advances.value, cfg)
+            val empAttMap = allMonthAtt.filter { it.employeeId == emp.id }.associateBy { it.date }
+            val (summary, _) = repository.calculateMonthSummary(emp, y, m, empAttMap, hols, cfg, today)
+            repository.calculateSalary(
+                employee = emp,
+                year = y,
+                month = m,
+                monthSummary = summary,
+                loans = loans.value,
+                advances = advances.value,
+                settings = cfg,
+                deductions = deductions.value,
+                allowances = allowances.value,
+                payments = payments.value
+            )
         }
+    }
+
+    fun getSalarySummaryForEmployee(empId: String): SalarySummary? {
+        val emp = employees.value.find { it.id == empId } ?: return null
+        val y = selectedYear.value
+        val m = selectedMonth.value
+        val empAttMap = currentMonthAttendance.value.filter { it.employeeId == empId }.associateBy { it.date }
+        val (summary, _) = repository.calculateMonthSummary(emp, y, m, empAttMap, holidays.value, settings.value, getTodayString())
+        return repository.calculateSalary(
+            employee = emp,
+            year = y,
+            month = m,
+            monthSummary = summary,
+            loans = loans.value,
+            advances = advances.value,
+            settings = settings.value,
+            deductions = deductions.value,
+            allowances = allowances.value,
+            payments = payments.value
+        )
+    }
+
+    fun getDailyDayInfoForEmployee(emp: EmployeeEntity, date: String): DayInfo {
+        val rec = currentMonthAttendance.value.find { it.employeeId == emp.id && it.date == date }
+        return repository.calculateDayInfo(
+            employee = emp,
+            date = date,
+            attendance = rec,
+            holidays = holidays.value,
+            settings = settings.value,
+            todayDate = getTodayString()
+        )
     }
 
     fun getDayInfoListForSelectedEmployee(): Pair<MonthSummary?, List<DayInfo>> {

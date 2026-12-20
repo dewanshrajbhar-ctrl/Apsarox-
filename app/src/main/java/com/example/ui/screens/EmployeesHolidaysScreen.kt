@@ -226,9 +226,25 @@ fun EmployeesHolidaysScreen(viewModel: ApsaRoxViewModel) {
 
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Monthly Salary: $formattedSalary", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Standard: ${emp.hrs}h/day", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${emp.salaryType} · ${emp.hrs}h/day", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text("Weekly Off: $offDaysText · Joined: ${emp.joinDate}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${if (emp.phone.isNotBlank()) emp.phone + " · " else ""}Off: $offDaysText",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(
+                                    onClick = { viewModel.openStaffLedger(emp.id) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                ) {
+                                    Text("Open Ledger →", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                }
+                            }
                         }
                     }
                 }
@@ -326,6 +342,8 @@ fun EmployeesHolidaysScreen(viewModel: ApsaRoxViewModel) {
         var joinDate by remember { mutableStateOf(editingEmployee?.joinDate ?: viewModel.getTodayString()) }
         var salaryText by remember { mutableStateOf(editingEmployee?.salary?.toInt()?.toString() ?: "30000") }
         var hoursText by remember { mutableStateOf(editingEmployee?.hrs?.toString() ?: "8.0") }
+        var phone by remember { mutableStateOf(editingEmployee?.phone ?: "") }
+        var salaryType by remember { mutableStateOf(editingEmployee?.salaryType ?: "Monthly") }
         val currentOffDays = remember {
             mutableStateListOf<Int>().apply {
                 val existing = editingEmployee?.let { ApsaRoxRepository.parseOffDays(it.offDaysJson) } ?: listOf(0)
@@ -356,6 +374,21 @@ fun EmployeesHolidaysScreen(viewModel: ApsaRoxViewModel) {
                     }
                     item {
                         OutlinedTextField(value = hoursText, onValueChange = { hoursText = it }, label = { Text("Daily Hours") }, modifier = Modifier.fillMaxWidth())
+                    }
+                    item {
+                        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number (for SMS alerts)") }, modifier = Modifier.fillMaxWidth())
+                    }
+                    item {
+                        Text("Salary Type", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Monthly", "Hourly", "Daily").forEach { st ->
+                                FilterChip(
+                                    selected = salaryType == st,
+                                    onClick = { salaryType = st },
+                                    label = { Text(st) }
+                                )
+                            }
+                        }
                     }
                     item {
                         Text("Weekly Off Days", style = MaterialTheme.typography.labelMedium)
@@ -399,7 +432,9 @@ fun EmployeesHolidaysScreen(viewModel: ApsaRoxViewModel) {
                                     salary = sal,
                                     hrs = h,
                                     offDaysJson = offJson,
-                                    active = active
+                                    active = active,
+                                    phone = phone.trim(),
+                                    salaryType = salaryType
                                 )
                             )
                             showEditEmployeeDialog = false

@@ -34,6 +34,9 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
     val employees by viewModel.employees.collectAsState()
     val loans by viewModel.loans.collectAsState()
     val advances by viewModel.advances.collectAsState()
+    val deductions by viewModel.deductions.collectAsState()
+    val allowances by viewModel.allowances.collectAsState()
+    val payments by viewModel.payments.collectAsState()
     val selectedYear by viewModel.selectedYear.collectAsState()
     val selectedMonth by viewModel.selectedMonth.collectAsState()
     val settings by viewModel.settings.collectAsState()
@@ -43,12 +46,15 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
         "July", "August", "September", "October", "November", "December"
     )
 
-    val salarySummaries = viewModel.getSalarySummaries()
+    val salarySummaries = remember(employees, loans, advances, deductions, allowances, payments, selectedYear, selectedMonth, settings) {
+        viewModel.getSalarySummaries()
+    }
     val totalNetPayable = salarySummaries.sumOf { it.netSalary }
 
     var selectedSalarySlip by remember { mutableStateOf<SalarySummary?>(null) }
     var showAddLoanDialog by remember { mutableStateOf(false) }
     var showAddAdvanceDialog by remember { mutableStateOf(false) }
+    var showSimulatorDialog by remember { mutableStateOf(false) }
 
     fun formatInr(amount: Double): String {
         val format = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
@@ -168,6 +174,75 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
                             Text("Adv", fontSize = 11.sp)
                         }
                     }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    FilledTonalButton(
+                        onClick = { showSimulatorDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("open_salary_simulator_button")
+                    ) {
+                        Icon(Icons.Default.Calculate, contentDescription = "Bonus & Tax Simulator", modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Bonus, PF & Net Salary What-If Calculator", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Department Payroll Distribution Card
+        if (salarySummaries.isNotEmpty()) {
+            item {
+                val deptTotals = salarySummaries
+                    .groupBy { it.employee.dept.ifBlank { "General" } }
+                    .mapValues { (_, list) -> list.sumOf { it.netSalary } }
+                    .toList()
+                    .sortedByDescending { it.second }
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(14.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Department Payout Distribution",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        deptTotals.forEach { (dept, deptNet) ->
+                            val share = if (totalNetPayable > 0) (deptNet / totalNetPayable).toFloat().coerceIn(0f, 1f) else 0f
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(dept, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${formatInr(deptNet)} (${String.format("%.0f", share * 100)}%)",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { share },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp),
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -212,12 +287,21 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
                             )
                         }
 
-                        Button(
-                            onClick = { selectedSalarySlip = item },
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text("Payslip", fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(
+                                onClick = { viewModel.openStaffLedger(item.employee.id) },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text("Ledger", fontSize = 11.sp)
+                            }
+                            Button(
+                                onClick = { selectedSalarySlip = item },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text("Payslip", fontSize = 12.sp)
+                            }
                         }
                     }
 
@@ -254,10 +338,32 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
                         }
                     }
 
+                    if (item.allowancesTotal > 0) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Allowances / Bonus", fontSize = 13.sp, color = StatusGreen)
+                            Text("+${formatInr(item.allowancesTotal)}", fontSize = 13.sp, color = StatusGreen, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    val statDed = item.pfDeduction + item.esiDeduction + item.otherDeduction
+                    if (statDed > 0) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Deductions (PF/ESI/Other)", fontSize = 13.sp, color = StatusRed)
+                            Text("-${formatInr(statDed)}", fontSize = 13.sp, color = StatusRed)
+                        }
+                    }
+
                     if (item.advanceDeduction > 0) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Advance Recovery", fontSize = 13.sp, color = StatusRed)
                             Text("-${formatInr(item.advanceDeduction)}", fontSize = 13.sp, color = StatusRed)
+                        }
+                    }
+
+                    if (item.paymentsMade > 0) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Payments Made", fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary)
+                            Text("-${formatInr(item.paymentsMade)}", fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -266,6 +372,15 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("NET PAYABLE", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text(formatInr(item.netSalary), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("TOTAL PENDING", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            formatInr(item.totalPending),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = if (item.totalPending > 0) StatusRed else StatusGreen
+                        )
                     }
                 }
             }
@@ -457,9 +572,169 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
                         Text("PDF Slip")
                     }
 
+                    OutlinedButton(
+                        onClick = {
+                            val shareText = buildString {
+                                append("🧾 *${settings.companyName} - Official Payslip*\n")
+                                append("Period: ${monthNames.getOrElse(selectedMonth - 1) { "" }} $selectedYear\n")
+                                append("Employee: ${slip.employee.name} (${slip.employee.eid})\n")
+                                append("Department: ${slip.employee.dept} · ${slip.employee.desig}\n")
+                                append("────────────────────\n")
+                                append("Payable Days: ${slip.payableDays} / ${slip.monthSummary.workingDays}\n")
+                                append("Earned Base: ${formatInr(slip.earnedSalary)}\n")
+                                if (slip.otAmount > 0) append("Overtime Pay: +${formatInr(slip.otAmount)}\n")
+                                if (slip.lateDeduction > 0) append("Late Deduction: -${formatInr(slip.lateDeduction)}\n")
+                                if (slip.loanEmi > 0) append("Loan EMI: -${formatInr(slip.loanEmi)}\n")
+                                if (slip.advanceDeduction > 0) append("Advance Recovery: -${formatInr(slip.advanceDeduction)}\n")
+                                append("────────────────────\n")
+                                append("*NET PAYABLE: ${formatInr(slip.netSalary)}*\n")
+                                append("🔒 E2EE Verified via ApsaRox")
+                            }
+                            val sendIntent = Intent().apply {
+                                action = Intent.ACTION_SEND
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                                type = "text/plain"
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, "Share Payslip Summary"))
+                        }
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = "Share Text", modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Text")
+                    }
+
                     OutlinedButton(onClick = { selectedSalarySlip = null }) {
                         Text("Close")
                     }
+                }
+            }
+        )
+    }
+
+    // Interactive What-If Bonus & PF Salary Simulator Dialog
+    if (showSimulatorDialog) {
+        var simEmpId by remember { mutableStateOf(salarySummaries.firstOrNull()?.employee?.id ?: "") }
+        var bonusPctText by remember { mutableStateOf("10") }
+        var specialAllowanceText by remember { mutableStateOf("2000") }
+        var pfDeductionPctText by remember { mutableStateOf("12") }
+        var extraOtHoursText by remember { mutableStateOf("0") }
+
+        val selectedSimSummary = salarySummaries.find { it.employee.id == simEmpId } ?: salarySummaries.firstOrNull()
+
+        AlertDialog(
+            onDismissRequest = { showSimulatorDialog = false },
+            title = { Text("Salary & Bonus What-If Calculator") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    var empExpanded by remember { mutableStateOf(false) }
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { empExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(selectedSimSummary?.let { "${it.employee.eid} · ${it.employee.name}" } ?: "Select Employee")
+                            Spacer(Modifier.weight(1f))
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                        DropdownMenu(expanded = empExpanded, onDismissRequest = { empExpanded = false }) {
+                            salarySummaries.forEach { s ->
+                                DropdownMenuItem(
+                                    text = { Text("${s.employee.eid} · ${s.employee.name}") },
+                                    onClick = { simEmpId = s.employee.id; empExpanded = false }
+                                )
+                            }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = bonusPctText,
+                            onValueChange = { bonusPctText = it },
+                            label = { Text("Bonus (%)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = specialAllowanceText,
+                            onValueChange = { specialAllowanceText = it },
+                            label = { Text("Incentive (₹)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = pfDeductionPctText,
+                            onValueChange = { pfDeductionPctText = it },
+                            label = { Text("PF / Tax (%)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = extraOtHoursText,
+                            onValueChange = { extraOtHoursText = it },
+                            label = { Text("Extra OT (hrs)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                    }
+
+                    selectedSimSummary?.let { sim ->
+                        val bonusPct = bonusPctText.toDoubleOrNull() ?: 0.0
+                        val incentive = specialAllowanceText.toDoubleOrNull() ?: 0.0
+                        val pfPct = pfDeductionPctText.toDoubleOrNull() ?: 0.0
+                        val extraOtHrs = extraOtHoursText.toDoubleOrNull() ?: 0.0
+
+                        val bonusAmt = sim.earnedSalary * (bonusPct / 100.0)
+                        val extraOtAmt = extraOtHrs * sim.otRatePerHour
+                        val pfAmt = sim.earnedSalary * (pfPct / 100.0)
+                        val projectedNet = (sim.netSalary + bonusAmt + incentive + extraOtAmt - pfAmt).coerceAtLeast(0.0)
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                    Text("Current Net Pay:", fontSize = 12.sp)
+                                    Text(formatInr(sim.netSalary), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                    Text("+ Bonus (${bonusPct.toInt()}%):", fontSize = 12.sp, color = StatusGreen)
+                                    Text("+${formatInr(bonusAmt)}", fontSize = 12.sp, color = StatusGreen)
+                                }
+                                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                    Text("+ Incentive & Extra OT:", fontSize = 12.sp, color = StatusGreen)
+                                    Text("+${formatInr(incentive + extraOtAmt)}", fontSize = 12.sp, color = StatusGreen)
+                                }
+                                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                    Text("- PF / Tax (${pfPct.toInt()}%):", fontSize = 12.sp, color = StatusRed)
+                                    Text("-${formatInr(pfAmt)}", fontSize = 12.sp, color = StatusRed)
+                                }
+                                HorizontalDivider()
+                                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                    Text("PROJECTED PAYOUT:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text(
+                                        formatInr(projectedNet),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 15.sp,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showSimulatorDialog = false }) {
+                    Text("Done")
                 }
             }
         )

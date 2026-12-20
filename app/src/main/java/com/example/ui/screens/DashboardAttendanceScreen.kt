@@ -39,15 +39,23 @@ fun DashboardAttendanceScreen(viewModel: ApsaRoxViewModel) {
     val selectedYear by viewModel.selectedYear.collectAsState()
     val selectedMonth by viewModel.selectedMonth.collectAsState()
     val viewMode by viewModel.attendanceViewMode.collectAsState()
+    val dashboardSubMode by viewModel.dashboardSubMode.collectAsState()
+    val selectedDailyDate by viewModel.selectedDailyDate.collectAsState()
+    val dailySearchQuery by viewModel.dailySearchQuery.collectAsState()
+    val currentMonthAttendance by viewModel.currentMonthAttendance.collectAsState()
     val settings by viewModel.settings.collectAsState()
 
     val currentEmployee = employees.find { it.id == selectedEmpId } ?: employees.firstOrNull()
-    val (monthSummary, dayInfos) = viewModel.getDayInfoListForSelectedEmployee()
+    val (monthSummary, dayInfos) = remember(currentEmployee, selectedYear, selectedMonth, currentMonthAttendance, settings) {
+        viewModel.getDayInfoListForSelectedEmployee()
+    }
     val todayDate = viewModel.getTodayString()
     val todayInfo = dayInfos.find { it.date == todayDate }
 
     var editingDayInfo by remember { mutableStateOf<DayInfo?>(null) }
+    var editingEmployee by remember { mutableStateOf<EmployeeEntity?>(null) }
     var showEditDialog by remember { mutableStateOf(false) }
+    var dayStatusFilter by remember { mutableStateOf("All") }
 
     val monthNames = listOf(
         "January", "February", "March", "April", "May", "June",
@@ -61,6 +69,51 @@ fun DashboardAttendanceScreen(viewModel: ApsaRoxViewModel) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Top Mode Switcher: Daily Team (Page 5) vs Monthly Sheet
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = dashboardSubMode == "daily",
+                    onClick = { viewModel.dashboardSubMode.value = "daily" },
+                    label = { Text("Daily Team", fontWeight = FontWeight.Bold) },
+                    leadingIcon = { Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("mode_daily_team_chip")
+                )
+                FilterChip(
+                    selected = dashboardSubMode == "monthly",
+                    onClick = { viewModel.dashboardSubMode.value = "monthly" },
+                    label = { Text("Monthly Sheet", fontWeight = FontWeight.Bold) },
+                    leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("mode_monthly_sheet_chip")
+                )
+            }
+        }
+
+        if (dashboardSubMode == "daily") {
+            item {
+                // Force recomposition on attendance updates
+                @Suppress("UNUSED_VARIABLE")
+                val _attTick = currentMonthAttendance.size
+                DailyTeamAttendanceContent(
+                    viewModel = viewModel,
+                    employees = employees,
+                    selectedDate = selectedDailyDate,
+                    searchQuery = dailySearchQuery,
+                    onEditDay = { emp, day ->
+                        editingEmployee = emp
+                        editingDayInfo = day
+                        showEditDialog = true
+                    }
+                )
+            }
+        } else {
         // Top Filter Bar: Month, Year & Employee Selector
         item {
             Card(
@@ -321,6 +374,24 @@ fun DashboardAttendanceScreen(viewModel: ApsaRoxViewModel) {
                             }
 
                             OutlinedButton(
+                                onClick = { viewModel.markStatus(currentEmployee.id, todayDate, "WFH") },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("mark_wfh_button")
+                            ) {
+                                Text("Mark WFH")
+                            }
+
+                            OutlinedButton(
+                                onClick = { viewModel.markStatus(currentEmployee.id, todayDate, "Half Day") },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.testTag("mark_half_day_button")
+                            ) {
+                                Text("Half Day")
+                            }
+
+                            OutlinedButton(
                                 onClick = { viewModel.markStatus(currentEmployee.id, todayDate, "Leave") },
                                 shape = RoundedCornerShape(8.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
@@ -351,6 +422,39 @@ fun DashboardAttendanceScreen(viewModel: ApsaRoxViewModel) {
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusRed)
                             ) {
                                 Text("Clear")
+                            }
+                        }
+
+                        // Batch & Smart Automation Actions Row
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { viewModel.bulkMarkAllPresentToday() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("bulk_team_present_button"),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Default.DoneAll, contentDescription = "Bulk Team Present", modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("All Staff Present Today", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            FilledTonalButton(
+                                onClick = { viewModel.autoFillMonthForEmployee(currentEmployee.id) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("auto_fill_month_button"),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Default.AutoFixHigh, contentDescription = "Auto-Fill Month", modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Auto-Fill Month", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -477,6 +581,28 @@ fun DashboardAttendanceScreen(viewModel: ApsaRoxViewModel) {
             }
         }
 
+        // Quick Status Filter Bar for Table View
+        if (viewMode == "table") {
+            item {
+                val filterOptions = listOf("All", "Present", "Absent", "Leave", "Overtime", "Late")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    filterOptions.forEach { option ->
+                        FilterChip(
+                            selected = dayStatusFilter == option,
+                            onClick = { dayStatusFilter = option },
+                            label = { Text(option, fontSize = 11.sp) },
+                            modifier = Modifier.testTag("attendance_filter_${option.lowercase()}")
+                        )
+                    }
+                }
+            }
+        }
+
         // Content: Calendar or Table
         if (viewMode == "calendar") {
             item {
@@ -491,28 +617,41 @@ fun DashboardAttendanceScreen(viewModel: ApsaRoxViewModel) {
                 )
             }
         } else {
+            val filteredDays = dayInfos.filter { d ->
+                when (dayStatusFilter) {
+                    "Present" -> d.status == "Present" || d.status == "WFH"
+                    "Absent" -> d.status == "Absent"
+                    "Leave" -> d.status == "Leave" || d.status == "Half Day"
+                    "Overtime" -> d.otMinutes > 0
+                    "Late" -> d.lateMinutes > 0
+                    else -> true
+                }
+            }
             // Table items
-            items(dayInfos) { day ->
+            items(filteredDays) { day ->
                 AttendanceTableRowCard(
                     dayInfo = day,
                     onEditClick = {
+                        editingEmployee = currentEmployee
                         editingDayInfo = day
                         showEditDialog = true
                     }
                 )
             }
         }
+        } // end else monthly mode
     }
 
     // Edit Attendance Dialog
-    if (showEditDialog && editingDayInfo != null && currentEmployee != null) {
+    val targetEditEmp = editingEmployee ?: currentEmployee
+    if (showEditDialog && editingDayInfo != null && targetEditEmp != null) {
         AttendanceEditDialog(
-            employeeName = currentEmployee.name,
+            employeeName = targetEditEmp.name,
             dayInfo = editingDayInfo!!,
             onDismiss = { showEditDialog = false },
             onSave = { punches, breakMin, status, notes ->
                 viewModel.saveAttendanceRecord(
-                    employeeId = currentEmployee.id,
+                    employeeId = targetEditEmp.id,
                     date = editingDayInfo!!.date,
                     punchesList = punches,
                     breakMin = breakMin,

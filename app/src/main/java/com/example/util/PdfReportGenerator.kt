@@ -534,15 +534,18 @@ startxref
         companyName: String,
         year: Int,
         month: Int,
-        salarySummary: SalarySummary
+        salarySummary: SalarySummary,
+        isSummary: Boolean = false,
+        dateRangeLabel: String? = null
     ): File {
         val monthNames = listOf(
             "January", "February", "March", "April", "May", "June",
             "July", "August", "September", "October", "November", "December"
         )
-        val periodStr = "${monthNames.getOrElse(month - 1) { "" }} $year"
+        val periodStr = dateRangeLabel ?: "${monthNames.getOrElse(month - 1) { "" }} $year"
         val emp = salarySummary.employee
-        val file = File(getReportsDir(context), "Payslip_${emp.eid}_${year}_${month}.pdf")
+        val fileTag = if (isSummary) "Summary" else "Full"
+        val file = File(getReportsDir(context), "Payslip_${fileTag}_${emp.eid}_${year}_${month}.pdf")
 
         try {
             val document = PdfDocument()
@@ -555,8 +558,8 @@ startxref
         drawDocumentHeader(
             canvas,
             companyName,
-            "PAYSLIP / SALARY SLIP",
-            "Pay Period: $periodStr",
+            if (isSummary) "SALARY SUMMARY SLIP" else "PAYSLIP / SALARY SLIP",
+            "Period: $periodStr",
             paint
         )
 
@@ -574,8 +577,8 @@ startxref
         paint.color = COLOR_WHITE
         paint.textSize = 9.5f
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        canvas.drawText("Designation: ${emp.desig}", 42f, y + 38f, paint)
-        canvas.drawText("Department: ${emp.dept}", 42f, y + 52f, paint)
+        canvas.drawText("Designation: ${emp.desig}  |  Type: ${emp.salaryType}", 42f, y + 38f, paint)
+        canvas.drawText("Department: ${emp.dept}  |  Phone: ${emp.phone.ifBlank { "—" }}", 42f, y + 52f, paint)
 
         canvas.drawText("Date of Joining: ${emp.joinDate}", 300f, y + 38f, paint)
         canvas.drawText("Working Days: ${salarySummary.monthSummary.workingDays}  |  Paid Days: ${salarySummary.payableDays}", 300f, y + 52f, paint)
@@ -604,17 +607,37 @@ startxref
 
         y += 30f
 
-        val earnings = listOf(
-            "Basic Salary Earned" to formatInr(salarySummary.earnedSalary),
-            "Overtime Pay (${ApsaRoxRepository.minutesToTime(salarySummary.monthSummary.otMinutes)}h)" to formatInr(salarySummary.otAmount),
-            "Paid Leave Days (${salarySummary.paidLeaveDays}d)" to "Included"
-        )
+        val earnings = if (isSummary) {
+            listOf(
+                "Basic Salary Earned" to formatInr(salarySummary.earnedSalary),
+                "OT + Allowances / Bonus" to formatInr(salarySummary.otAmount + salarySummary.allowancesTotal)
+            )
+        } else {
+            listOf(
+                "Basic Salary Earned" to formatInr(salarySummary.earnedSalary),
+                "Overtime Pay (${ApsaRoxRepository.minutesToTime(salarySummary.monthSummary.otMinutes)}h)" to formatInr(salarySummary.otAmount),
+                "Allowances & Bonus" to formatInr(salarySummary.allowancesTotal),
+                "Paid Leave Days (${salarySummary.paidLeaveDays}d)" to "Included"
+            )
+        }
 
-        val deductions = listOf(
-            "Late Fine (${salarySummary.monthSummary.lateDays} days)" to formatInr(salarySummary.lateDeduction),
-            "Loan Monthly EMI" to formatInr(salarySummary.loanEmi),
-            "Advance Payment Recovery" to formatInr(salarySummary.advanceDeduction)
-        )
+        val totalDed = salarySummary.lateDeduction + salarySummary.loanEmi + salarySummary.advanceDeduction +
+                salarySummary.pfDeduction + salarySummary.esiDeduction + salarySummary.otherDeduction
+        val deductions = if (isSummary) {
+            listOf(
+                "Total Deductions (PF/ESI/Loan)" to formatInr(totalDed),
+                "Payments Already Made" to formatInr(salarySummary.paymentsMade)
+            )
+        } else {
+            listOf(
+                "PF Deduction" to formatInr(salarySummary.pfDeduction),
+                "ESI Deduction" to formatInr(salarySummary.esiDeduction),
+                "Other Deductions" to formatInr(salarySummary.otherDeduction),
+                "Late Fine (${salarySummary.monthSummary.lateDays}d)" to formatInr(salarySummary.lateDeduction),
+                "Loan EMI" to formatInr(salarySummary.loanEmi),
+                "Advance Recovery" to formatInr(salarySummary.advanceDeduction)
+            )
+        }
 
         var rowY = y
         val maxRows = Math.max(earnings.size, deductions.size)
@@ -622,7 +645,6 @@ startxref
             val earn = earnings.getOrNull(i)
             val ded = deductions.getOrNull(i)
 
-            // Earnings row
             if (earn != null) {
                 paint.color = COLOR_ROW_ALT
                 canvas.drawRect(leftX, rowY, leftX + colWidth, rowY + 22f, paint)
@@ -634,7 +656,6 @@ startxref
                 canvas.drawText(earn.second, leftX + colWidth - 80f, rowY + 15f, paint)
             }
 
-            // Deductions row
             if (ded != null) {
                 paint.color = COLOR_ROW_ALT
                 canvas.drawRect(rightX, rowY, rightX + colWidth, rowY + 22f, paint)
@@ -651,9 +672,7 @@ startxref
 
         y = rowY + 12f
 
-        // Subtotals
-        val totalEarn = salarySummary.earnedSalary + salarySummary.otAmount
-        val totalDed = salarySummary.lateDeduction + salarySummary.loanEmi + salarySummary.advanceDeduction
+        val totalEarn = salarySummary.earnedSalary + salarySummary.otAmount + salarySummary.allowancesTotal
 
         paint.color = COLOR_BORDER
         canvas.drawRect(leftX, y, leftX + colWidth, y + 22f, paint)
@@ -669,11 +688,11 @@ startxref
         canvas.drawText("Total Deductions", rightX + 10f, y + 15f, paint)
         canvas.drawText(formatInr(totalDed), rightX + colWidth - 80f, y + 15f, paint)
 
-        y += 44f
+        y += 42f
 
-        // Big NET PAY Banner in JET BLACK with ROYAL AMETHYST & ELECTRIC CYAN
+        // Big NET PAY Banner in JET BLACK with ELECTRIC CYAN
         paint.color = COLOR_JET_BLACK
-        canvas.drawRoundRect(28f, y, PAGE_WIDTH - 28f, y + 54f, 8f, 8f, paint)
+        canvas.drawRoundRect(28f, y, PAGE_WIDTH - 28f, y + 66f, 8f, 8f, paint)
 
         paint.color = COLOR_ELECTRIC_CYAN
         paint.strokeWidth = 2f
@@ -682,10 +701,11 @@ startxref
         paint.color = COLOR_WHITE
         paint.textSize = 11f
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        canvas.drawText("NET SALARY PAYABLE", 42f, y + 24f, paint)
+        canvas.drawText("NET SALARY PAYABLE", 42f, y + 22f, paint)
         paint.textSize = 9f
         paint.color = COLOR_TEXT_MUTED
-        canvas.drawText("Transferred to Employee Bank Account", 42f, y + 42f, paint)
+        canvas.drawText("Payments Made: ${formatInr(salarySummary.paymentsMade)}  |  Pending Balance: ${formatInr(salarySummary.totalPending)}", 42f, y + 40f, paint)
+        canvas.drawText("End-to-End Encrypted Ledger · Verified by ApsaRox", 42f, y + 54f, paint)
 
         paint.color = COLOR_ELECTRIC_CYAN
         paint.textSize = 20f
