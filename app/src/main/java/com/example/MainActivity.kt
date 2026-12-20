@@ -46,6 +46,27 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        try {
+            val headerColor = android.graphics.Color.parseColor("#12151C")
+            val appTitle = getString(R.string.app_name)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                setTaskDescription(
+                    android.app.ActivityManager.TaskDescription.Builder()
+                        .setLabel(appTitle)
+                        .setIcon(R.mipmap.ic_launcher_round)
+                        .setPrimaryColor(headerColor)
+                        .build()
+                )
+            } else {
+                val iconBitmap = android.graphics.BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher_round)
+                @Suppress("DEPRECATION")
+                setTaskDescription(
+                    android.app.ActivityManager.TaskDescription(appTitle, iconBitmap, headerColor)
+                )
+            }
+        } catch (_: Throwable) {
+            // Safe fallback if system rejects custom task description
+        }
         setContent {
             MyApplicationTheme {
                 MainAppScreen(viewModel)
