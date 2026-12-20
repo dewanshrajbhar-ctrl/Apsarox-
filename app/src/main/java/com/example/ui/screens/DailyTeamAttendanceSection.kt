@@ -135,7 +135,7 @@ fun DailyTeamAttendanceContent(
                 DailyKpiTile(
                     "Overtime Hours",
                     if (totalOtMin > 0) "+${ApsaRoxRepository.minutesToTime(totalOtMin)}" else "0:00",
-                    ElectricCyan,
+                    MaterialTheme.colorScheme.secondary,
                     Modifier.weight(1f)
                 )
             }
@@ -173,7 +173,7 @@ fun DailyTeamAttendanceContent(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            TextButton(onClick = { viewModel.bulkMarkAllPresentToday() }) {
+            TextButton(onClick = { viewModel.bulkMarkAllPresentForDate(selectedDate) }) {
                 Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Mark All Present", fontSize = 12.sp)
@@ -266,7 +266,7 @@ private fun DailyStaffAttendanceCard(
                     text = "${ApsaRoxRepository.minutesToTime(dayInfo.workMinutes)} Hrs",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (dayInfo.workMinutes > 0) ElectricCyan else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (dayInfo.workMinutes > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -300,7 +300,7 @@ private fun DailyStaffAttendanceCard(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (lastOut != null) Color(0xFF1F2937) else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (lastOut != null) ElectricCyan else MaterialTheme.colorScheme.onSurface
+                        contentColor = if (lastOut != null) Color.White else MaterialTheme.colorScheme.onSurface
                     ),
                     modifier = Modifier.weight(1f)
                 ) {

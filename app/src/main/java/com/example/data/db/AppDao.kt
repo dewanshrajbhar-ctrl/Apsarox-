@@ -108,6 +108,9 @@ interface LoanDao {
     @Query("DELETE FROM loans WHERE id = :id")
     suspend fun deleteById(id: String)
 
+    @Query("DELETE FROM loans WHERE employeeId = :empId")
+    suspend fun deleteForEmployee(empId: String)
+
     @Query("DELETE FROM loans")
     suspend fun deleteAll()
 }
@@ -128,6 +131,9 @@ interface AdvanceDao {
 
     @Query("DELETE FROM advances WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM advances WHERE employeeId = :empId")
+    suspend fun deleteForEmployee(empId: String)
 
     @Query("DELETE FROM advances")
     suspend fun deleteAll()
@@ -150,6 +156,9 @@ interface DeductionDao {
     @Query("DELETE FROM deductions WHERE id = :id")
     suspend fun deleteById(id: String)
 
+    @Query("DELETE FROM deductions WHERE employeeId = :empId")
+    suspend fun deleteForEmployee(empId: String)
+
     @Query("DELETE FROM deductions")
     suspend fun deleteAll()
 }
@@ -171,6 +180,9 @@ interface AllowanceDao {
     @Query("DELETE FROM allowances WHERE id = :id")
     suspend fun deleteById(id: String)
 
+    @Query("DELETE FROM allowances WHERE employeeId = :empId")
+    suspend fun deleteForEmployee(empId: String)
+
     @Query("DELETE FROM allowances")
     suspend fun deleteAll()
 }
@@ -191,6 +203,9 @@ interface PaymentDao {
 
     @Query("DELETE FROM payments WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM payments WHERE employeeId = :empId")
+    suspend fun deleteForEmployee(empId: String)
 
     @Query("DELETE FROM payments")
     suspend fun deleteAll()

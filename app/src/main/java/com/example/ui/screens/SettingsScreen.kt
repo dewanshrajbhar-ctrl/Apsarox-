@@ -22,6 +22,7 @@ import com.example.ui.viewmodel.ApsaRoxViewModel
 @Composable
 fun SettingsScreen(viewModel: ApsaRoxViewModel) {
     val currentSettings by viewModel.settings.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsState()
 
     var companyName by remember(currentSettings) { mutableStateOf(currentSettings.companyName) }
     var standardHours by remember(currentSettings) { mutableStateOf(currentSettings.standardHours.toString()) }
@@ -46,6 +47,64 @@ fun SettingsScreen(viewModel: ApsaRoxViewModel) {
             .testTag("settings_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Appearance: Black / White / Auto Background Switcher
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Appearance & Background",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Switch between Jet Black, Pure White, or your phone's system theme.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = themeMode == "dark",
+                        onClick = { viewModel.setThemeMode("dark") },
+                        label = { Text("Black") },
+                        leadingIcon = { Icon(Icons.Default.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("theme_mode_dark_chip")
+                    )
+                    FilterChip(
+                        selected = themeMode == "light",
+                        onClick = { viewModel.setThemeMode("light") },
+                        label = { Text("White") },
+                        leadingIcon = { Icon(Icons.Default.LightMode, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("theme_mode_light_chip")
+                    )
+                    FilterChip(
+                        selected = themeMode == "system",
+                        onClick = { viewModel.setThemeMode("system") },
+                        label = { Text("Auto") },
+                        leadingIcon = { Icon(Icons.Default.BrightnessAuto, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("theme_mode_system_chip")
+                    )
+                }
+            }
+        }
+
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(16.dp),

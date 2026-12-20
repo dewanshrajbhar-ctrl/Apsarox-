@@ -105,19 +105,59 @@ object CryptoManager {
     // Fallback key cache in case AndroidKeyStore is not provisioned (e.g. basic JVM unit test)
     private var fallbackAesKey: SecretKey? = null
 
+    private val base64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+    private fun pureKotlinBase64Encode(bytes: ByteArray): String {
+        val out = StringBuilder(((bytes.size + 2) / 3) * 4)
+        var i = 0
+        while (i < bytes.size) {
+            val b0 = bytes[i++].toInt() and 0xFF
+            val has1 = i < bytes.size
+            val b1 = if (has1) bytes[i++].toInt() and 0xFF else 0
+            val has2 = i < bytes.size
+            val b2 = if (has2) bytes[i++].toInt() and 0xFF else 0
+
+            val triple = (b0 shl 16) or (b1 shl 8) or b2
+            out.append(base64Alphabet[(triple shr 18) and 0x3F])
+            out.append(base64Alphabet[(triple shr 12) and 0x3F])
+            out.append(if (has1) base64Alphabet[(triple shr 6) and 0x3F] else '=')
+            out.append(if (has2) base64Alphabet[triple and 0x3F] else '=')
+        }
+        return out.toString()
+    }
+
+    private fun pureKotlinBase64Decode(input: String): ByteArray {
+        val clean = input.filter { !it.isWhitespace() }
+        val result = ArrayList<Byte>((clean.length * 3) / 4)
+        var buffer = 0
+        var bits = 0
+        for (ch in clean) {
+            if (ch == '=') break
+            val idx = base64Alphabet.indexOf(ch)
+            if (idx < 0) continue
+            buffer = (buffer shl 6) or idx
+            bits += 6
+            if (bits >= 8) {
+                bits -= 8
+                result.add(((buffer shr bits) and 0xFF).toByte())
+            }
+        }
+        return result.toByteArray()
+    }
+
     private fun base64Encode(bytes: ByteArray): String {
         return try {
             android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-        } catch (e: Throwable) {
-            java.util.Base64.getEncoder().encodeToString(bytes)
+        } catch (_: Throwable) {
+            pureKotlinBase64Encode(bytes)
         }
     }
 
     private fun base64Decode(str: String): ByteArray {
         return try {
             android.util.Base64.decode(str, android.util.Base64.NO_WRAP)
-        } catch (e: Throwable) {
-            java.util.Base64.getDecoder().decode(str)
+        } catch (_: Throwable) {
+            pureKotlinBase64Decode(str)
         }
     }
 
@@ -289,7 +329,7 @@ object CryptoManager {
     fun computeSha256(data: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val hash = digest.digest(data)
-        return hash.joinToString("") { "%02X".format(it) }
+        return hash.joinToString("") { String.format(Locale.US, "%02X", it) }
     }
 
     fun computeSha256(text: String): String {

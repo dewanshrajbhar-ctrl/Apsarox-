@@ -1,6 +1,7 @@
 package com.example
 
 import android.os.Bundle
+import androidx.core.graphics.toColorInt
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         try {
-            val headerColor = android.graphics.Color.parseColor("#12151C")
+            val headerColor = "#12151C".toColorInt()
             val appTitle = getString(R.string.app_name)
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                 setTaskDescription(
@@ -68,8 +69,24 @@ class MainActivity : ComponentActivity() {
             // Safe fallback if system rejects custom task description
         }
         setContent {
-            MyApplicationTheme {
-                MainAppScreen(viewModel)
+            val themeMode by viewModel.themeMode.collectAsState()
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val isDark = when (themeMode) {
+                "light" -> false
+                "dark" -> true
+                else -> systemDark
+            }
+            val view = androidx.compose.ui.platform.LocalView.current
+            SideEffect {
+                val window = (view.context as? android.app.Activity)?.window
+                if (window != null) {
+                    val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = !isDark
+                    controller.isAppearanceLightNavigationBars = !isDark
+                }
+            }
+            MyApplicationTheme(darkTheme = isDark) {
+                MainAppScreen(viewModel = viewModel, isDarkTheme = isDark)
             }
         }
     }
@@ -77,7 +94,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainAppScreen(viewModel: ApsaRoxViewModel) {
+fun MainAppScreen(viewModel: ApsaRoxViewModel, isDarkTheme: Boolean = true) {
     val currentTab by viewModel.currentTab.collectAsState()
     val ledgerEmployeeId by viewModel.ledgerEmployeeId.collectAsState()
     val notification by viewModel.notification.collectAsState()
@@ -136,6 +153,18 @@ fun MainAppScreen(viewModel: ApsaRoxViewModel) {
                     }
                 },
                 actions = {
+                    // Quick White / Black Background Theme toggle
+                    IconButton(
+                        onClick = { viewModel.toggleDarkLightTheme(isDarkTheme) },
+                        modifier = Modifier.testTag("top_bar_theme_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            contentDescription = if (isDarkTheme) "Switch to White Background" else "Switch to Black Background",
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+
                     // E2EE Security Vault status indicator
                     IconButton(
                         onClick = { showSecurityDialog = true },

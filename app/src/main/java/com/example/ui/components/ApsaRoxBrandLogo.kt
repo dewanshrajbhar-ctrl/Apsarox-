@@ -70,10 +70,20 @@ fun ApsaRoxBrandBadge(
         if (companyName.equals("ApsaRox", ignoreCase = true)) {
             Text(
                 text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.ExtraBold)) {
+                    withStyle(
+                        SpanStyle(
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    ) {
                         append("Apsa")
                     }
-                    withStyle(SpanStyle(color = ElectricCyanNeon, fontWeight = FontWeight.ExtraBold)) {
+                    withStyle(
+                        SpanStyle(
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    ) {
                         append("Rox")
                     }
                 },
@@ -83,7 +93,7 @@ fun ApsaRoxBrandBadge(
         } else {
             Text(
                 text = companyName,
-                color = Color.White,
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = fontSize,
                 letterSpacing = (-0.5).sp

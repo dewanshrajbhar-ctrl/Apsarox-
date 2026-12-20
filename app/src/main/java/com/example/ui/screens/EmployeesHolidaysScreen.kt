@@ -167,7 +167,7 @@ fun EmployeesHolidaysScreen(viewModel: ApsaRoxViewModel) {
                 items(filteredEmployees) { emp ->
                     val offDays = ApsaRoxRepository.parseOffDays(emp.offDaysJson)
                     val offDaysText = offDays.map { dayNames.getOrElse(it) { "" } }.joinToString(", ")
-                    val formattedSalary = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
+                    val formattedSalary = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN"))
                         .format(emp.salary).replace(".00", "")
 
                     Card(

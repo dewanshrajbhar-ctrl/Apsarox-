@@ -4,6 +4,7 @@ import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -32,19 +33,26 @@ import java.util.*
 private fun launchSmsIntent(context: Context, phone: String, message: String) {
     try {
         val cleanPhone = phone.replace(" ", "").trim()
-        val uri = if (cleanPhone.isNotEmpty()) Uri.parse("smsto:$cleanPhone") else Uri.parse("smsto:")
+        val uri = if (cleanPhone.isNotEmpty()) "smsto:$cleanPhone".toUri() else "smsto:".toUri()
         val intent = Intent(Intent.ACTION_SENDTO, uri).apply {
             putExtra("sms_body", message)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
     } catch (_: Exception) {
-        val fallback = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, message)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            val fallback = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, message)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val chooser = Intent.createChooser(fallback, "Send Notification").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+        } catch (_: Exception) {
+            // No SMS or share handler available
         }
-        context.startActivity(Intent.createChooser(fallback, "Send Notification"))
     }
 }
 
@@ -374,7 +382,15 @@ fun AddPaymentDialog(
 ) {
     val context = LocalContext.current
     var date by remember { mutableStateOf(initialDate) }
-    var amountText by remember { mutableStateOf(if (suggestedAmount > 0) suggestedAmount.toInt().toString() else "") }
+    var amountText by remember {
+        mutableStateOf(
+            when {
+                suggestedAmount <= 0.0 -> ""
+                suggestedAmount % 1.0 == 0.0 -> suggestedAmount.toLong().toString()
+                else -> String.format(Locale.US, "%.2f", suggestedAmount)
+            }
+        )
+    }
     var selectedMethod by remember { mutableStateOf("UPI") }
     var note by remember { mutableStateOf(if (isClearDues) "Clear dues for $monthKey" else "") }
     var sendSms by remember { mutableStateOf(true) }

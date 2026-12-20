@@ -11,7 +11,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
+import java.util.Locale
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -478,7 +480,7 @@ fun DashboardAttendanceScreen(viewModel: ApsaRoxViewModel) {
                         Triple("Absent", "${monthSummary.absentDays}", StatusRed),
                         Triple("Leave", "${monthSummary.leaveDays}", StatusAmber),
                         Triple("Overtime", "${ApsaRoxRepository.minutesToTime(monthSummary.otMinutes)}h", StatusBlue),
-                        Triple("Attendance", "${String.format("%.1f", monthSummary.attendancePct)}%", BrandPrimary)
+                        Triple("Attendance", "${String.format(Locale.US, "%.1f", monthSummary.attendancePct)}%", BrandPrimary)
                     )
 
                     Row(
@@ -569,7 +571,7 @@ fun DashboardAttendanceScreen(viewModel: ApsaRoxViewModel) {
                         selected = viewMode == "table",
                         onClick = { viewModel.attendanceViewMode.value = "table" },
                         label = { Text("Table", fontSize = 11.sp) },
-                        leadingIcon = { Icon(Icons.Default.List, contentDescription = "Table", modifier = Modifier.size(14.dp)) }
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Table", modifier = Modifier.size(14.dp)) }
                     )
                     FilterChip(
                         selected = viewMode == "calendar",
@@ -666,16 +668,53 @@ fun DashboardAttendanceScreen(viewModel: ApsaRoxViewModel) {
 
 @Composable
 fun StatusBadge(status: String) {
+    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
     val (bgColor, textColor, emoji) = when (status) {
-        "Present" -> Triple(StatusGreenBg, StatusGreen, "✅")
-        "WFH" -> Triple(Color(0xFFE0F2FE), Color(0xFF0369A1), "🏠")
-        "Absent" -> Triple(StatusRedBg, StatusRed, "❌")
-        "Half Day" -> Triple(StatusAmberBg, StatusAmber, "◐")
-        "Leave" -> Triple(StatusBlueBg, StatusBlue, "🌴")
-        "Holiday" -> Triple(Color(0xFFEDE9FE), Color(0xFF6D28D9), "🎉")
-        "Sunday", "Weekly Off" -> Triple(Color(0xFFF1F5F9), Color(0xFF64748B), "🛌")
-        "Missing IN", "Missing OUT" -> Triple(StatusAmberBg, StatusAmber, "⚠️")
-        else -> Triple(Color(0xFFF1F5F9), Color(0xFF475569), "⏳")
+        "Present" -> Triple(
+            if (isLight) Color(0xFFD1FAE5) else StatusGreenBg,
+            if (isLight) Color(0xFF047857) else StatusGreen,
+            "✅"
+        )
+        "WFH" -> Triple(
+            if (isLight) Color(0xFFE0F2FE) else Color(0xFF0C4A6E),
+            if (isLight) Color(0xFF0369A1) else Color(0xFF38BDF8),
+            "🏠"
+        )
+        "Absent" -> Triple(
+            if (isLight) Color(0xFFFEE2E2) else StatusRedBg,
+            if (isLight) Color(0xFFB91C1C) else StatusRed,
+            "❌"
+        )
+        "Half Day" -> Triple(
+            if (isLight) Color(0xFFFEF3C7) else StatusAmberBg,
+            if (isLight) Color(0xFFB45309) else StatusAmber,
+            "◐"
+        )
+        "Leave" -> Triple(
+            if (isLight) Color(0xFFDBEAFE) else StatusBlueBg,
+            if (isLight) Color(0xFF1D4ED8) else StatusBlue,
+            "🌴"
+        )
+        "Holiday" -> Triple(
+            if (isLight) Color(0xFFEDE9FE) else Color(0xFF2E1065),
+            if (isLight) Color(0xFF6D28D9) else Color(0xFFC4B5FD),
+            "🎉"
+        )
+        "Sunday", "Weekly Off" -> Triple(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            "🛌"
+        )
+        "Missing IN", "Missing OUT" -> Triple(
+            if (isLight) Color(0xFFFEF3C7) else StatusAmberBg,
+            if (isLight) Color(0xFFB45309) else StatusAmber,
+            "⚠️"
+        )
+        else -> Triple(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            "⏳"
+        )
     }
 
     Surface(
@@ -753,9 +792,11 @@ fun AttendanceCalendarView(
                                     .height(68.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(
-                                        if (info?.status == "Present" || info?.status == "WFH") StatusGreenBg.copy(alpha = 0.3f)
-                                        else if (info?.status == "Absent") StatusRedBg.copy(alpha = 0.3f)
-                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                        when (info?.status) {
+                                            "Present", "WFH" -> StatusGreen.copy(alpha = 0.16f)
+                                            "Absent" -> StatusRed.copy(alpha = 0.16f)
+                                            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                        }
                                     )
                                     .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
                                     .clickable { info?.let { onDayClick(it) } }

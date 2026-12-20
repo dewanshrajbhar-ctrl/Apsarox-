@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import androidx.room.withTransaction
 import com.example.data.db.*
 import com.example.data.model.*
 import com.example.util.crypto.CryptoManager
@@ -41,9 +42,19 @@ class ApsaRoxRepository(private val database: AppDatabase) {
         database.employeeDao().insertOrUpdate(employee)
     }
 
+    suspend fun getAttendanceRecord(empId: String, date: String): AttendanceEntity? =
+        database.attendanceDao().getRecord(empId, date)
+
     suspend fun deleteEmployee(employeeId: String) {
-        database.employeeDao().deleteById(employeeId)
-        database.attendanceDao().deleteForEmployee(employeeId)
+        database.withTransaction {
+            database.employeeDao().deleteById(employeeId)
+            database.attendanceDao().deleteForEmployee(employeeId)
+            database.loanDao().deleteForEmployee(employeeId)
+            database.advanceDao().deleteForEmployee(employeeId)
+            database.deductionDao().deleteForEmployee(employeeId)
+            database.allowanceDao().deleteForEmployee(employeeId)
+            database.paymentDao().deleteForEmployee(employeeId)
+        }
     }
 
     suspend fun insertOrUpdateHoliday(holiday: HolidayEntity) {
@@ -297,9 +308,9 @@ class ApsaRoxRepository(private val database: AppDatabase) {
             val decryptedJson = CryptoManager.decryptWithPassword(pkg, passphrase)
             val root = JSONObject(decryptedJson)
 
-            if (root.has("settings")) {
+            val parsedSettings = if (root.has("settings")) {
                 val sObj = root.getJSONObject("settings")
-                val cfg = CompanySettingsEntity(
+                CompanySettingsEntity(
                     id = sObj.optInt("id", 1),
                     companyName = sObj.optString("companyName", "ApsaRox"),
                     standardHours = sObj.optDouble("standardHours", 8.0),
@@ -314,8 +325,7 @@ class ApsaRoxRepository(private val database: AppDatabase) {
                     nightShift = sObj.optBoolean("nightShift", false),
                     adminPass = sObj.optString("adminPass", "admin")
                 )
-                database.settingsDao().setSettings(cfg)
-            }
+            } else null
 
             val empList = mutableListOf<EmployeeEntity>()
             val empArr = root.optJSONArray("employees") ?: JSONArray()
@@ -450,23 +460,26 @@ class ApsaRoxRepository(private val database: AppDatabase) {
                 )
             }
 
-            database.employeeDao().deleteAll()
-            database.attendanceDao().deleteAll()
-            database.holidayDao().deleteAll()
-            database.loanDao().deleteAll()
-            database.advanceDao().deleteAll()
-            database.deductionDao().deleteAll()
-            database.allowanceDao().deleteAll()
-            database.paymentDao().deleteAll()
+            database.withTransaction {
+                parsedSettings?.let { database.settingsDao().setSettings(it) }
+                database.employeeDao().deleteAll()
+                database.attendanceDao().deleteAll()
+                database.holidayDao().deleteAll()
+                database.loanDao().deleteAll()
+                database.advanceDao().deleteAll()
+                database.deductionDao().deleteAll()
+                database.allowanceDao().deleteAll()
+                database.paymentDao().deleteAll()
 
-            if (empList.isNotEmpty()) database.employeeDao().insertAll(empList)
-            if (attList.isNotEmpty()) database.attendanceDao().insertAll(attList)
-            if (holList.isNotEmpty()) database.holidayDao().insertAll(holList)
-            if (loanList.isNotEmpty()) database.loanDao().insertAll(loanList)
-            if (advList.isNotEmpty()) database.advanceDao().insertAll(advList)
-            if (dedList.isNotEmpty()) database.deductionDao().insertAll(dedList)
-            if (allowList.isNotEmpty()) database.allowanceDao().insertAll(allowList)
-            if (payList.isNotEmpty()) database.paymentDao().insertAll(payList)
+                if (empList.isNotEmpty()) database.employeeDao().insertAll(empList)
+                if (attList.isNotEmpty()) database.attendanceDao().insertAll(attList)
+                if (holList.isNotEmpty()) database.holidayDao().insertAll(holList)
+                if (loanList.isNotEmpty()) database.loanDao().insertAll(loanList)
+                if (advList.isNotEmpty()) database.advanceDao().insertAll(advList)
+                if (dedList.isNotEmpty()) database.deductionDao().insertAll(dedList)
+                if (allowList.isNotEmpty()) database.allowanceDao().insertAll(allowList)
+                if (payList.isNotEmpty()) database.paymentDao().insertAll(payList)
+            }
 
             Result.success(
                 RestoreResult(
@@ -494,8 +507,10 @@ class ApsaRoxRepository(private val database: AppDatabase) {
         todayDate: String
     ): DayInfo {
         val cal = Calendar.getInstance().apply {
-            val parts = date.split("-").map { it.toInt() }
-            set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
+            val parts = date.split("-").mapNotNull { it.toIntOrNull() }
+            if (parts.size == 3) {
+                set(parts[0], (parts[1] - 1).coerceIn(0, 11), parts[2].coerceIn(1, 31), 0, 0, 0)
+            }
         }
         val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK) - 1 // 0=Sun..6=Sat
 
@@ -605,7 +620,7 @@ class ApsaRoxRepository(private val database: AppDatabase) {
         var earlyDays = 0
 
         for (d in 1..daysInMonth) {
-            val dateStr = String.format("%04d-%02d-%02d", year, month, d)
+            val dateStr = String.format(Locale.US, "%04d-%02d-%02d", year, month, d)
             val info = calculateDayInfo(
                 employee,
                 dateStr,
@@ -723,7 +738,7 @@ class ApsaRoxRepository(private val database: AppDatabase) {
             }
         }
 
-        val monthPrefix = String.format("%04d-%02d", year, month)
+        val monthPrefix = String.format(Locale.US, "%04d-%02d", year, month)
         val advanceTotal = advances
             .filter { it.employeeId == employee.id && it.date.startsWith(monthPrefix) }
             .sumOf { it.amount }
@@ -740,7 +755,10 @@ class ApsaRoxRepository(private val database: AppDatabase) {
             .sumOf { it.amount }
 
         val paymentsMade = payments
-            .filter { it.employeeId == employee.id && (it.monthKey == monthPrefix || it.date.startsWith(monthPrefix)) }
+            .filter {
+                it.employeeId == employee.id &&
+                    (if (it.monthKey.isNotBlank()) it.monthKey == monthPrefix else it.date.startsWith(monthPrefix))
+            }
             .sumOf { it.amount }
 
         val totalDeductions = lateDeduction + loanEmi + advanceTotal + pfDeduction + esiDeduction + otherDeduction
@@ -809,7 +827,7 @@ class ApsaRoxRepository(private val database: AppDatabase) {
         fun minutesToTime(minutes: Int): String {
             val h = minutes / 60
             val m = minutes % 60
-            return String.format("%02d:%02d", h, m)
+            return String.format(Locale.US, "%02d:%02d", h, m)
         }
 
         fun getDaysInMonth(year: Int, month: Int): Int {

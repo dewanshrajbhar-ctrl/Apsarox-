@@ -233,7 +233,7 @@ startxref
                     "Working Days" to "${monthSummary.workingDays}",
                     "Present" to "${monthSummary.presentDays + monthSummary.wfhDays}",
                     "Overtime" to "${ApsaRoxRepository.minutesToTime(monthSummary.otMinutes)}h",
-                    "Attendance" to "${String.format("%.1f", monthSummary.attendancePct)}%"
+                    "Attendance" to "${String.format(Locale.US, "%.1f", monthSummary.attendancePct)}%"
                 )
 
                 stats.forEachIndexed { i, (label, value) ->
@@ -310,7 +310,7 @@ startxref
                 paint.textSize = 8f
                 paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
 
-                canvas.drawText(d.date.substring(5), 34f, y + 13f, paint)
+                canvas.drawText(if (d.date.length >= 5) d.date.substring(5) else d.date, 34f, y + 13f, paint)
                 canvas.drawText(dayNames.getOrElse(d.dayOfWeek) { "" }, 80f, y + 13f, paint)
                 canvas.drawText(inStr, 115f, y + 13f, paint)
                 canvas.drawText(outStr, 155f, y + 13f, paint)
@@ -419,6 +419,7 @@ startxref
 
                     paint.color = COLOR_TEXT_MUTED
                     paint.textSize = 8.5f
+                    paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
                     canvas.drawText(label, bx + 10f, y + 16f, paint)
 
                     paint.color = color
@@ -469,7 +470,8 @@ startxref
                 canvas.drawRect(28f, y, PAGE_WIDTH - 28f, y + 20f, paint)
                 paint.style = Paint.Style.FILL
 
-                val totalDeduct = s.lateDeduction + s.loanEmi + s.advanceDeduction
+                val totalDeduct = s.lateDeduction + s.loanEmi + s.advanceDeduction +
+                        s.pfDeduction + s.esiDeduction + s.otherDeduction
 
                 paint.color = COLOR_TEXT_DARK
                 paint.textSize = 8.5f
@@ -862,13 +864,21 @@ startxref
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
-        } catch (e: Exception) {
-            // Fallback: standard share
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "application/pdf"
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } catch (_: Exception) {
+            try {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, file.name)
+                    putExtra(Intent.EXTRA_TEXT, "ApsaRox Report generated: ${file.name}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val fallbackChooser = Intent.createChooser(sendIntent, chooserTitle).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallbackChooser)
+            } catch (_: Exception) {
+                // No share target available
             }
-            context.startActivity(Intent.createChooser(sendIntent, chooserTitle))
         }
     }
 }

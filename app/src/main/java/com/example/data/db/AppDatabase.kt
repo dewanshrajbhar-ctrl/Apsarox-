@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.Locale
 
 @Database(
     entities = [
@@ -179,7 +180,7 @@ suspend fun seedDatabase(database: AppDatabase) {
     for (i in 0..2) {
         val empId = "e$i"
         for (day in 1..30) {
-            val date = String.format("2026-09-%02d", day)
+            val date = String.format(Locale.US, "2026-09-%02d", day)
             val cal = Calendar.getInstance().apply {
                 set(2026, Calendar.SEPTEMBER, day, 0, 0, 0)
             }
@@ -188,8 +189,8 @@ suspend fun seedDatabase(database: AppDatabase) {
 
             val inMin = 540 + (day * 7 + i * 3) % 20 - 5
             val outMin = 1080 + (day * 5 + i * 11) % 40 - 10
-            val inTime = String.format("%02d:%02d", inMin / 60, inMin % 60)
-            val outTime = String.format("%02d:%02d", outMin / 60, outMin % 60)
+            val inTime = String.format(Locale.US, "%02d:%02d", inMin / 60, inMin % 60)
+            val outTime = String.format(Locale.US, "%02d:%02d", outMin / 60, outMin % 60)
 
             attList.add(
                 AttendanceEntity(

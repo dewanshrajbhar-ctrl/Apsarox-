@@ -25,6 +25,7 @@ import com.example.data.repository.ApsaRoxRepository
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.ApsaRoxViewModel
 import com.example.util.PdfReportGenerator
+import java.util.Locale
 
 /**
  * Page 1 Reference: Payments Report + Full Business Reports Suite.
@@ -59,7 +60,7 @@ fun ReportsScreen(viewModel: ApsaRoxViewModel) {
     val shortMonths = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
     val daysInCycle = ApsaRoxRepository.getDaysInMonth(selectedYear, selectedMonth)
     val cycleLabel = "1 ${shortMonths.getOrElse(selectedMonth - 1) { "" }} - $daysInCycle ${shortMonths.getOrElse(selectedMonth - 1) { "" }}"
-    val monthKey = String.format("%04d-%02d", selectedYear, selectedMonth)
+    val monthKey = String.format(Locale.US, "%04d-%02d", selectedYear, selectedMonth)
 
     val reportTypes = listOf(
         "payments" to "Payments Report",
@@ -140,8 +141,8 @@ fun ReportsScreen(viewModel: ApsaRoxViewModel) {
                         "${sal.monthSummary.workingDays}",
                         "${ApsaRoxRepository.minutesToTime(sal.monthSummary.workMinutes)}h",
                         "${ApsaRoxRepository.minutesToTime(sal.monthSummary.otMinutes)}h",
-                        String.format("%.1f", sal.otRatePerHour),
-                        String.format("%.0f", sal.otAmount)
+                        String.format(Locale.US, "%.1f", sal.otRatePerHour),
+                        String.format(Locale.US, "%.0f", sal.otAmount)
                     )
                 }
                 Pair(h, r)
@@ -154,7 +155,7 @@ fun ReportsScreen(viewModel: ApsaRoxViewModel) {
                         "${sal.monthSummary.lateDays}",
                         "${sal.monthSummary.lateMinutesTotal}m",
                         "${settings.lateFine}",
-                        String.format("%.0f", sal.lateDeduction)
+                        String.format(Locale.US, "%.0f", sal.lateDeduction)
                     )
                 }
                 Pair(h, r)
@@ -168,7 +169,7 @@ fun ReportsScreen(viewModel: ApsaRoxViewModel) {
                         "${sal.monthSummary.presentDays + sal.monthSummary.wfhDays}",
                         "${sal.monthSummary.absentDays}",
                         "${sal.monthSummary.leaveDays}",
-                        String.format("%.1f%%", sal.monthSummary.attendancePct)
+                        String.format(Locale.US, "%.1f%%", sal.monthSummary.attendancePct)
                     )
                 }
                 Pair(h, r)
@@ -199,7 +200,7 @@ fun ReportsScreen(viewModel: ApsaRoxViewModel) {
                         "${s.halfDays}", "${s.leaveDays}", "${s.weeklyOffDays}",
                         ApsaRoxRepository.minutesToTime(s.workMinutes),
                         ApsaRoxRepository.minutesToTime(s.otMinutes),
-                        String.format("%.1f%%", s.attendancePct)
+                        String.format(Locale.US, "%.1f%%", s.attendancePct)
                     )
                 }
                 Pair(h, r)
@@ -254,9 +255,9 @@ fun ReportsScreen(viewModel: ApsaRoxViewModel) {
                             },
                             modifier = Modifier.testTag("generate_pdf_report_button")
                         ) {
-                            Text("Download", fontWeight = FontWeight.Bold, color = ElectricCyan)
+                            Text("Download", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                             Spacer(Modifier.width(4.dp))
-                            Icon(Icons.Default.Download, contentDescription = "Download PDF", tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Download, contentDescription = "Download PDF", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                         }
                     }
 
@@ -284,7 +285,7 @@ fun ReportsScreen(viewModel: ApsaRoxViewModel) {
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp), tint = ElectricCyan)
+                            Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
                             Spacer(Modifier.width(8.dp))
                             Text("Current Cycle · ${monthNames.getOrElse(selectedMonth - 1) { "" }} $selectedYear ($cycleLabel)")
                             Spacer(Modifier.weight(1f))
@@ -297,8 +298,8 @@ fun ReportsScreen(viewModel: ApsaRoxViewModel) {
                                     onClick = {
                                         viewModel.selectedMonth.value = idx + 1
                                         val lastD = ApsaRoxRepository.getDaysInMonth(selectedYear, idx + 1)
-                                        viewModel.reportFromDate.value = String.format("%04d-%02d-01", selectedYear, idx + 1)
-                                        viewModel.reportToDate.value = String.format("%04d-%02d-%02d", selectedYear, idx + 1, lastD)
+                                        viewModel.reportFromDate.value = String.format(Locale.US, "%04d-%02d-01", selectedYear, idx + 1)
+                                        viewModel.reportToDate.value = String.format(Locale.US, "%04d-%02d-%02d", selectedYear, idx + 1, lastD)
                                         cycleExpanded = false
                                     }
                                 )
@@ -386,7 +387,7 @@ fun ReportsScreen(viewModel: ApsaRoxViewModel) {
                                 Text(summary.employee.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                 Text("${summary.employee.salaryType} Staff · ${summary.employee.dept}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(cycleLabel, fontSize = 11.sp, color = ElectricCyan, fontWeight = FontWeight.SemiBold)
+                            Text(cycleLabel, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
                         }
 
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -421,7 +422,7 @@ fun ReportsScreen(viewModel: ApsaRoxViewModel) {
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.Payments, contentDescription = null, modifier = Modifier.size(16.dp), tint = ElectricCyan)
+                                Icon(Icons.Default.Payments, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (summary.totalPending > 0.0) "Pay / Record" else "Paid", fontWeight = FontWeight.Bold)
                             }
@@ -466,7 +467,7 @@ fun ReportsScreen(viewModel: ApsaRoxViewModel) {
                                             text = h,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp,
-                                            color = ElectricCyan,
+                                            color = MaterialTheme.colorScheme.secondary,
                                             modifier = Modifier.widthIn(min = 80.dp)
                                         )
                                     }

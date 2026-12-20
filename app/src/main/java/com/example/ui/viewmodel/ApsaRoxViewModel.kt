@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AudioRecorderManager
@@ -40,6 +41,20 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
     private val repository = ApsaRoxRepository(AppDatabase.getInstance(application))
     val audioRecorderManager = AudioRecorderManager(application)
 
+    private val prefs = application.getSharedPreferences("apsarox_prefs", android.content.Context.MODE_PRIVATE)
+
+    // Theme mode: "dark" (Black), "light" (White), or "system" (Auto)
+    val themeMode = MutableStateFlow(prefs.getString("theme_mode", "dark") ?: "dark")
+
+    fun setThemeMode(mode: String) {
+        themeMode.value = mode
+        prefs.edit { putString("theme_mode", mode) }
+    }
+
+    fun toggleDarkLightTheme(currentlyDark: Boolean) {
+        setThemeMode(if (currentlyDark) "light" else "dark")
+    }
+
     // Current navigation tab
     val currentTab = MutableStateFlow(AppNavTab.DASHBOARD)
 
@@ -78,7 +93,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.Eagerly, CompanySettingsEntity())
 
     private val monthPrefix = combine(selectedYear, selectedMonth) { y, m ->
-        String.format("%04d-%02d", y, m)
+        String.format(Locale.US, "%04d-%02d", y, m)
     }
 
     val currentMonthAttendance = monthPrefix.flatMapLatest { prefix ->
@@ -125,7 +140,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
     fun punchEmployeeOnDate(employeeId: String, date: String, isCheckIn: Boolean) {
         viewModelScope.launch {
             val nowTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            val existing = currentMonthAttendance.value.find { it.employeeId == employeeId && it.date == date }
+            val existing = repository.getAttendanceRecord(employeeId, date)
                 ?: AttendanceEntity(employeeId = employeeId, date = date, punchesJson = "[]")
             val punches = ApsaRoxRepository.parsePunches(existing.punchesJson).toMutableList()
             val isOdd = punches.size % 2 != 0
@@ -217,7 +232,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
     // Mark status directly (e.g. Leave, Holiday, Absent, WFH, Half Day)
     fun markStatus(employeeId: String, date: String, status: String) {
         viewModelScope.launch {
-            val current = currentMonthAttendance.value.find { it.employeeId == employeeId && it.date == date }
+            val current = repository.getAttendanceRecord(employeeId, date)
                 ?: AttendanceEntity(employeeId = employeeId, date = date)
             val updated = current.copy(manualStatus = status)
             repository.updateAttendanceRecord(updated)
@@ -225,23 +240,34 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // Bulk mark all active employees Present for today with standard shift hours
-    fun bulkMarkAllPresentToday() {
+    // Bulk mark all active employees Present for a specific date with standard shift hours
+    fun bulkMarkAllPresentForDate(date: String) {
         viewModelScope.launch {
-            val today = getTodayString()
             val cfg = settings.value
             val defaultPunches = JSONArray(listOf(cfg.startTime, cfg.endTime)).toString()
             val activeStaff = employees.value.filter { it.active }
             activeStaff.forEach { emp ->
-                val existing = currentMonthAttendance.value.find { it.employeeId == emp.id && it.date == today }
-                val updated = (existing ?: AttendanceEntity(employeeId = emp.id, date = today)).copy(
+                val existing = repository.getAttendanceRecord(emp.id, date)
+                val updated = (existing ?: AttendanceEntity(employeeId = emp.id, date = date)).copy(
                     punchesJson = defaultPunches,
                     manualStatus = "Present"
                 )
                 repository.updateAttendanceRecord(updated)
             }
-            showNotification("Marked all ${activeStaff.size} active staff Present for $today")
+            showNotification("Marked all ${activeStaff.size} active staff Present for $date")
         }
+    }
+
+    // Bulk mark all active employees Present for today and switch view to today's date
+    fun bulkMarkAllPresentToday() {
+        val today = getTodayString()
+        val parts = today.split("-").mapNotNull { it.toIntOrNull() }
+        if (parts.size == 3) {
+            selectedYear.value = parts[0]
+            selectedMonth.value = parts[1]
+            selectedDailyDate.value = today
+        }
+        bulkMarkAllPresentForDate(today)
     }
 
     // Auto-fill standard shift attendance for working days of the selected month for an employee
@@ -320,6 +346,9 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteEmployee(employeeId)
             showNotification("Employee deleted")
+            if (ledgerEmployeeId.value == employeeId) {
+                ledgerEmployeeId.value = null
+            }
             if (selectedEmployeeId.value == employeeId) {
                 selectedEmployeeId.value = employees.value.firstOrNull { it.id != employeeId }?.id
             }

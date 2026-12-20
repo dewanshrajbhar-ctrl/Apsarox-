@@ -10,7 +10,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
+import androidx.core.net.toUri
+import java.util.Locale
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -53,13 +56,15 @@ fun StaffLedgerScreen(
 
     val employee = employees.find { it.id == employeeId }
     if (employee == null) {
-        viewModel.closeStaffLedger()
+        LaunchedEffect(employeeId) {
+            viewModel.closeStaffLedger()
+        }
         return
     }
 
     BackHandler { viewModel.closeStaffLedger() }
 
-    val monthKey = String.format("%04d-%02d", selectedYear, selectedMonth)
+    val monthKey = String.format(Locale.US, "%04d-%02d", selectedYear, selectedMonth)
     val monthNames = listOf(
         "January", "February", "March", "April", "May", "June",
         "July", "August", "September", "October", "November", "December"
@@ -74,7 +79,10 @@ fun StaffLedgerScreen(
 
     val empDeductions = deductions.filter { it.employeeId == employeeId && it.date.startsWith(monthKey) }
     val empAllowances = allowances.filter { it.employeeId == employeeId && it.date.startsWith(monthKey) }
-    val empPayments = payments.filter { it.employeeId == employeeId && (it.monthKey == monthKey || it.date.startsWith(monthKey)) }
+    val empPayments = payments.filter {
+        it.employeeId == employeeId &&
+            (if (it.monthKey.isNotBlank()) it.monthKey == monthKey else it.date.startsWith(monthKey))
+    }
     val empLoans = loans.filter { it.employeeId == employeeId }
 
     var showDeductionDialog by remember { mutableStateOf(false) }
@@ -106,7 +114,7 @@ fun StaffLedgerScreen(
                         onClick = { viewModel.closeStaffLedger() },
                         modifier = Modifier.testTag("ledger_back_button")
                     ) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.secondary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.secondary)
                     }
                     Column {
                         Text(employee.name, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
@@ -116,8 +124,12 @@ fun StaffLedgerScreen(
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.clickable(enabled = employee.phone.isNotBlank()) {
-                                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${employee.phone.replace(" ", "")}"))
-                                context.startActivity(dialIntent)
+                                try {
+                                    val dialIntent = Intent(Intent.ACTION_DIAL, "tel:${employee.phone.replace(" ", "")}".toUri())
+                                    context.startActivity(dialIntent)
+                                } catch (_: Exception) {
+                                    viewModel.showNotification("No phone dialer available on this device", true)
+                                }
                             }
                         )
                     }
@@ -143,7 +155,9 @@ fun StaffLedgerScreen(
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(
                         1.dp,
-                        Brush.horizontalGradient(listOf(RoyalAmethyst, ElectricCyan))
+                        Brush.horizontalGradient(
+                            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                        )
                     ),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                     elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
@@ -165,12 +179,12 @@ fun StaffLedgerScreen(
                                 text = "(-) ${formatCurrencyInr(summary.totalPending)}",
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
                                 text = "${employee.salaryType} · ${summary.payableDays}/${summary.monthSummary.workingDays} Paid Days",
                                 fontSize = 11.sp,
-                                color = ElectricCyan
+                                color = MaterialTheme.colorScheme.secondary
                             )
                         }
 
@@ -201,7 +215,7 @@ fun StaffLedgerScreen(
                         icon = Icons.Default.AccountBalanceWallet,
                         title = "Add Payment",
                         subtitle = "Advance, Salary",
-                        accentColor = ElectricCyan,
+                        accentColor = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("ledger_add_payment_card"),
@@ -214,7 +228,7 @@ fun StaffLedgerScreen(
                         icon = Icons.Default.EventAvailable,
                         title = "Attendance",
                         subtitle = "Overtime, Late Fine",
-                        accentColor = RoyalAmethystGlow,
+                        accentColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             viewModel.selectedEmployeeId.value = employee.id
@@ -245,7 +259,7 @@ fun StaffLedgerScreen(
                     LedgerQuickTile(
                         icon = Icons.Default.CardGiftcard,
                         label = "Allowance /\nBonus",
-                        tint = ElectricCyan,
+                        tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("ledger_add_allowance_tile")
@@ -316,7 +330,7 @@ fun StaffLedgerScreen(
                             title = "$monthLabel Payments",
                             subtitle = "${empPayments.size} payout(s) recorded",
                             value = formatCurrencyInr(summary.paymentsMade),
-                            valueColor = ElectricCyan
+                            valueColor = MaterialTheme.colorScheme.secondary
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
                         LedgerBreakdownRow(
@@ -443,7 +457,7 @@ fun StaffLedgerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${formatCurrencyInr(pay.amount)} via ${pay.method}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = ElectricCyan)
+                            Text("${formatCurrencyInr(pay.amount)} via ${pay.method}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.secondary)
                             Text("${pay.date}${if (pay.note.isNotBlank()) " · ${pay.note}" else ""}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { viewModel.deletePayment(pay.id) }) {
@@ -540,7 +554,11 @@ fun StaffLedgerScreen(
                     putExtra(Intent.EXTRA_TEXT, text)
                     type = "text/plain"
                 }
-                context.startActivity(Intent.createChooser(sendIntent, "Share Salary Slip"))
+                try {
+                    context.startActivity(Intent.createChooser(sendIntent, "Share Salary Slip"))
+                } catch (_: Exception) {
+                    viewModel.showNotification("No app available to share salary slip", true)
+                }
             },
             onDownloadPdf = { fromDate, toDate, isSummary ->
                 val pdf = PdfReportGenerator.generateSalarySlipPdf(

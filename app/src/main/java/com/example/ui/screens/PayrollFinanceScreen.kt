@@ -57,7 +57,7 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
     var showSimulatorDialog by remember { mutableStateOf(false) }
 
     fun formatInr(amount: Double): String {
-        val format = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
+        val format = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN"))
         return format.format(amount).replace(".00", "")
     }
 
@@ -227,7 +227,7 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
                                 ) {
                                     Text(dept, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        "${formatInr(deptNet)} (${String.format("%.0f", share * 100)}%)",
+                                        "${formatInr(deptNet)} (${String.format(Locale.US, "%.0f", share * 100)}%)",
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -745,7 +745,7 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
         var empId by remember { mutableStateOf(employees.firstOrNull()?.id ?: "") }
         var amountText by remember { mutableStateOf("") }
         var emiText by remember { mutableStateOf("") }
-        var startMonth by remember { mutableStateOf(String.format("%04d-%02d", selectedYear, selectedMonth)) }
+        var startMonth by remember { mutableStateOf(String.format(Locale.US, "%04d-%02d", selectedYear, selectedMonth)) }
         var noteText by remember { mutableStateOf("") }
 
         AlertDialog(
