@@ -700,8 +700,11 @@ fun shareEncryptedFile(context: Context, file: File) {
             putExtra(Intent.EXTRA_SUBJECT, "ApsaRox E2EE Encrypted Backup (${file.name})")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Share Encrypted Backup"))
-    } catch (e: Exception) {
+        val chooser = Intent.createChooser(shareIntent, "Share Encrypted Backup").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+    } catch (_: Exception) {
         // Fallback to text copy if file sharing intent is not handled
     }
 }

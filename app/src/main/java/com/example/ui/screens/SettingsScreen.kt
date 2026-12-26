@@ -29,8 +29,18 @@ fun SettingsScreen(viewModel: ApsaRoxViewModel) {
     var startTime by remember(currentSettings) { mutableStateOf(currentSettings.startTime) }
     var endTime by remember(currentSettings) { mutableStateOf(currentSettings.endTime) }
     var graceMinutes by remember(currentSettings) { mutableStateOf(currentSettings.graceMinutes.toString()) }
-    var lateFine by remember(currentSettings) { mutableStateOf(currentSettings.lateFine.toInt().toString()) }
-    var otRate by remember(currentSettings) { mutableStateOf(currentSettings.otRate.toInt().toString()) }
+    var lateFine by remember(currentSettings) {
+        mutableStateOf(
+            if (currentSettings.lateFine % 1.0 == 0.0) currentSettings.lateFine.toLong().toString()
+            else currentSettings.lateFine.toString()
+        )
+    }
+    var otRate by remember(currentSettings) {
+        mutableStateOf(
+            if (currentSettings.otRate % 1.0 == 0.0) currentSettings.otRate.toLong().toString()
+            else currentSettings.otRate.toString()
+        )
+    }
     var method by remember(currentSettings) { mutableStateOf(currentSettings.method) }
     var paidLeave by remember(currentSettings) { mutableStateOf(currentSettings.paidLeave) }
     var absentPast by remember(currentSettings) { mutableStateOf(currentSettings.absentPast) }

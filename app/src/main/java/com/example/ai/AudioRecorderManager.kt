@@ -26,11 +26,12 @@ class AudioRecorderManager(private val context: Context) {
     fun startRecording(): Result<File> {
         stopRecordingInternal(false)
 
+        var recorder: MediaRecorder? = null
         try {
             val file = File(context.cacheDir, "audio_record_${System.currentTimeMillis()}.m4a")
             currentFile = file
 
-            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 MediaRecorder(context)
             } else {
                 @Suppress("DEPRECATION")
@@ -53,6 +54,12 @@ class AudioRecorderManager(private val context: Context) {
             _recordingState.value = RecordingState.Recording(file, recordingStartTime)
             return Result.success(file)
         } catch (e: Exception) {
+            try {
+                recorder?.release()
+            } catch (_: Exception) {
+                // Ignore release error
+            }
+            mediaRecorder = null
             _recordingState.value = RecordingState.Error(e.message ?: "Failed to start recording")
             return Result.failure(e)
         }

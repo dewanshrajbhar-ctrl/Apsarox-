@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         try {
-            val headerColor = "#12151C".toColorInt()
+            val headerColor = "#0A0A0A".toColorInt()
             val appTitle = getString(R.string.app_name)
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                 setTaskDescription(
