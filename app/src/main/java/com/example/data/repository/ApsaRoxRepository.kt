@@ -722,8 +722,9 @@ class ApsaRoxRepository(private val database: AppDatabase) {
         val otAmount = (monthSummary.otMinutes / 60.0) * otRatePerHour
         val lateDeduction = monthSummary.lateDays * settings.lateFine
 
-        // Loan EMI
+        // Loan EMI & Remaining Pending Loan Balance
         var loanEmi = 0.0
+        var pendingLoanBalance = 0.0
         val targetMonthIndex = (year * 12) + month
         loans.filter { it.employeeId == employee.id }.forEach { loan ->
             val startParts = loan.startMonth.split("-").mapNotNull { it.toIntOrNull() }
@@ -732,8 +733,12 @@ class ApsaRoxRepository(private val database: AppDatabase) {
                 val totalEmis = Math.ceil(loan.amount / loan.emi).toInt()
                 val monthDiff = targetMonthIndex - loanStartMonthIndex
                 if (monthDiff in 0 until totalEmis) {
-                    val remainingBal = loan.amount - (monthDiff * loan.emi)
-                    loanEmi += Math.min(loan.emi, remainingBal)
+                    val remainingBefore = (loan.amount - (monthDiff * loan.emi)).coerceAtLeast(0.0)
+                    val thisEmi = Math.min(loan.emi, remainingBefore)
+                    loanEmi += thisEmi
+                    pendingLoanBalance += (remainingBefore - thisEmi).coerceAtLeast(0.0)
+                } else if (monthDiff < 0) {
+                    pendingLoanBalance += loan.amount.coerceAtLeast(0.0)
                 }
             }
         }
@@ -785,7 +790,8 @@ class ApsaRoxRepository(private val database: AppDatabase) {
             otherDeduction = otherDeduction,
             paymentsMade = paymentsMade,
             previousClosingBalance = previousClosingBalance,
-            totalPending = totalPending
+            totalPending = totalPending,
+            pendingLoanBalance = pendingLoanBalance
         )
     }
 

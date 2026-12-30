@@ -626,19 +626,25 @@ startxref
         val totalDed = salarySummary.lateDeduction + salarySummary.loanEmi + salarySummary.advanceDeduction +
                 salarySummary.pfDeduction + salarySummary.esiDeduction + salarySummary.otherDeduction
         val deductions = if (isSummary) {
-            listOf(
-                "Total Deductions (PF/ESI/Loan)" to formatInr(totalDed),
-                "Payments Already Made" to formatInr(salarySummary.paymentsMade)
-            )
+            buildList {
+                add("Total Deductions (PF/ESI/Loan)" to formatInr(totalDed))
+                add("Payments Already Made" to formatInr(salarySummary.paymentsMade))
+                if (salarySummary.pendingLoanBalance > 0 || salarySummary.loanEmi > 0) {
+                    add("Pending Loan Balance" to formatInr(salarySummary.pendingLoanBalance))
+                }
+            }
         } else {
-            listOf(
-                "PF Deduction" to formatInr(salarySummary.pfDeduction),
-                "ESI Deduction" to formatInr(salarySummary.esiDeduction),
-                "Other Deductions" to formatInr(salarySummary.otherDeduction),
-                "Late Fine (${salarySummary.monthSummary.lateDays}d)" to formatInr(salarySummary.lateDeduction),
-                "Loan EMI" to formatInr(salarySummary.loanEmi),
-                "Advance Recovery" to formatInr(salarySummary.advanceDeduction)
-            )
+            buildList {
+                add("PF Deduction" to formatInr(salarySummary.pfDeduction))
+                add("ESI Deduction" to formatInr(salarySummary.esiDeduction))
+                add("Other Deductions" to formatInr(salarySummary.otherDeduction))
+                add("Late Fine (${salarySummary.monthSummary.lateDays}d)" to formatInr(salarySummary.lateDeduction))
+                add("Loan EMI" to formatInr(salarySummary.loanEmi))
+                add("Advance Recovery" to formatInr(salarySummary.advanceDeduction))
+                if (salarySummary.pendingLoanBalance > 0 || salarySummary.loanEmi > 0) {
+                    add("Pending Loan Balance" to formatInr(salarySummary.pendingLoanBalance))
+                }
+            }
         }
 
         var rowY = y
@@ -706,7 +712,17 @@ startxref
         canvas.drawText("NET SALARY PAYABLE", 42f, y + 22f, paint)
         paint.textSize = 9f
         paint.color = COLOR_TEXT_MUTED
-        canvas.drawText("Payments Made: ${formatInr(salarySummary.paymentsMade)}  |  Pending Balance: ${formatInr(salarySummary.totalPending)}", 42f, y + 40f, paint)
+        val pendingLoanSuffix = if (salarySummary.pendingLoanBalance > 0 || salarySummary.loanEmi > 0) {
+            "  |  Loan Bal: ${formatInr(salarySummary.pendingLoanBalance)}"
+        } else {
+            ""
+        }
+        canvas.drawText(
+            "Payments Made: ${formatInr(salarySummary.paymentsMade)}  |  Pending Balance: ${formatInr(salarySummary.totalPending)}$pendingLoanSuffix",
+            42f,
+            y + 40f,
+            paint
+        )
         canvas.drawText("End-to-End Encrypted Ledger · Verified by ApsaRox", 42f, y + 54f, paint)
 
         paint.color = COLOR_ELECTRIC_CYAN

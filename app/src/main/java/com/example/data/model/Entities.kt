@@ -164,7 +164,8 @@ data class SalarySummary(
     val otherDeduction: Double = 0.0,
     val paymentsMade: Double = 0.0,
     val previousClosingBalance: Double = 0.0,
-    val totalPending: Double = 0.0
+    val totalPending: Double = 0.0,
+    val pendingLoanBalance: Double = 0.0
 )
 
 data class RestoreResult(

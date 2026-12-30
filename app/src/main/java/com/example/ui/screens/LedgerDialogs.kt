@@ -639,19 +639,38 @@ fun SalarySlipExportDialog(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("Net Payable / Pending:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            "${formatCurrencyInr(summary.netSalary)} / ${formatCurrencyInr(summary.totalPending)}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Net Payable / Pending:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "${formatCurrencyInr(summary.netSalary)} / ${formatCurrencyInr(summary.totalPending)}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                        if (summary.pendingLoanBalance > 0 || summary.loanEmi > 0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Pending Loan Balance:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    formatCurrencyInr(summary.pendingLoanBalance),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (summary.pendingLoanBalance > 0) StatusAmber else StatusGreen
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -674,6 +693,9 @@ fun SalarySlipExportDialog(
                                 if (summary.otherDeduction > 0) append("Other Deduction: -${formatCurrencyInr(summary.otherDeduction)}\n")
                                 if (summary.loanEmi > 0) append("Loan EMI: -${formatCurrencyInr(summary.loanEmi)}\n")
                                 if (summary.advanceDeduction > 0) append("Advance: -${formatCurrencyInr(summary.advanceDeduction)}\n")
+                            }
+                            if (summary.pendingLoanBalance > 0) {
+                                append("Pending Loan Balance: ${formatCurrencyInr(summary.pendingLoanBalance)}\n")
                             }
                             append("Net Payable: ${formatCurrencyInr(summary.netSalary)}\n")
                             append("Payments Made: ${formatCurrencyInr(summary.paymentsMade)}\n")

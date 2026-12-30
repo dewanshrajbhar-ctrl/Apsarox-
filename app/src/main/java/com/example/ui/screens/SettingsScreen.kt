@@ -292,6 +292,9 @@ fun SettingsScreen(viewModel: ApsaRoxViewModel) {
             }
         }
 
+        // Google Drive Backup & Auto-Restore
+        GoogleDriveBackupSection(viewModel = viewModel)
+
         // End-to-End Encryption & Security Vault
         E2eeSecuritySection(viewModel = viewModel)
 

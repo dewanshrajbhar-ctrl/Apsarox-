@@ -1,7 +1,11 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AudioRecorderManager
@@ -12,10 +16,15 @@ import com.example.data.model.*
 import com.example.data.repository.ApsaRoxRepository
 import com.example.util.crypto.CryptoManager
 import com.example.util.crypto.EncryptedBackupPackage
+import com.example.util.crypto.EncryptedPayload
 import com.example.util.crypto.SecurityAuditInfo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
 import java.text.SimpleDateFormat
@@ -42,6 +51,8 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
     val audioRecorderManager = AudioRecorderManager(application)
 
     private val prefs = application.getSharedPreferences("apsarox_prefs", android.content.Context.MODE_PRIVATE)
+    // Separate hardware-keystore encrypted prefs excluded from OS cloud backup
+    private val securePrefs = application.getSharedPreferences("apsarox_secure_prefs", android.content.Context.MODE_PRIVATE)
 
     // Theme mode: "dark" (Black), "light" (White), or "system" (Auto)
     val themeMode = MutableStateFlow(prefs.getString("theme_mode", "dark") ?: "dark")
@@ -58,13 +69,20 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
     // Current navigation tab
     val currentTab = MutableStateFlow(AppNavTab.DASHBOARD)
 
+    // Default to device's real current date in local timezone
+    private val initialTodayCal = Calendar.getInstance()
+    private val initialTodayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(initialTodayCal.time)
+    private val initialYear = initialTodayCal.get(Calendar.YEAR)
+    private val initialMonth = initialTodayCal.get(Calendar.MONTH) + 1
+    private val initialLastDay = initialTodayCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+
     // Filter states
-    val selectedYear = MutableStateFlow(2026)
-    val selectedMonth = MutableStateFlow(9) // September 2026 default to match sample data
+    val selectedYear = MutableStateFlow(initialYear)
+    val selectedMonth = MutableStateFlow(initialMonth)
     val selectedEmployeeId = MutableStateFlow<String?>("e0")
     val ledgerEmployeeId = MutableStateFlow<String?>(null) // Non-null opens Staff Profile & Ledger screen
     val dashboardSubMode = MutableStateFlow("daily") // "daily" (team sheet) or "monthly" (individual)
-    val selectedDailyDate = MutableStateFlow("2026-09-25") // Default to rich sample date
+    val selectedDailyDate = MutableStateFlow(initialTodayIso)
     val dailySearchQuery = MutableStateFlow("")
     val attendanceViewMode = MutableStateFlow("table") // "table" or "calendar"
     val employeeSearchQuery = MutableStateFlow("")
@@ -73,8 +91,8 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
 
     // Reports filter
     val reportType = MutableStateFlow("payments") // payments, monthly, daily, employee, overtime, late, absence, salary
-    val reportFromDate = MutableStateFlow("2026-09-01")
-    val reportToDate = MutableStateFlow("2026-09-30")
+    val reportFromDate = MutableStateFlow(String.format(Locale.US, "%04d-%02d-01", initialYear, initialMonth))
+    val reportToDate = MutableStateFlow(String.format(Locale.US, "%04d-%02d-%02d", initialYear, initialMonth, initialLastDay))
     val reportDeptFilter = MutableStateFlow("")
     val reportStatusFilter = MutableStateFlow("")
 
@@ -102,7 +120,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
 
     // Today's date string YYYY-MM-DD
     fun getTodayString(): String {
-        return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     }
 
     // Audio & Gemini AI State
@@ -130,6 +148,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
                 val empName = employees.value.find { it.id == employeeId }?.name ?: "Employee"
                 val action = if (isCheckIn) "Check IN" else "Check OUT"
                 showNotification("$action recorded for $empName")
+                triggerAutoBackupIfEnabled()
             }.onFailure {
                 showNotification(it.message ?: "Punch failed", true)
             }
@@ -157,6 +176,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
             )
             val empName = employees.value.find { it.id == employeeId }?.name ?: "Staff"
             showNotification("${if (isCheckIn) "Punched IN" else "Punched OUT"} $empName at $nowTime")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -177,11 +197,22 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         } catch (_: Exception) {}
     }
 
+    fun jumpDailyToToday() {
+        val cal = Calendar.getInstance()
+        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+        selectedDailyDate.value = todayStr
+        val y = cal.get(Calendar.YEAR)
+        val m = cal.get(Calendar.MONTH) + 1
+        if (selectedYear.value != y) selectedYear.value = y
+        if (selectedMonth.value != m) selectedMonth.value = m
+    }
+
     // Deduction, Allowance, Payment CRUD
     fun saveDeduction(deduction: DeductionEntity) {
         viewModelScope.launch {
             repository.insertOrUpdateDeduction(deduction)
             showNotification("Saved ${deduction.type} deduction of ₹${deduction.amount.toInt()}")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -189,6 +220,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteDeduction(id)
             showNotification("Deduction removed")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -196,6 +228,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.insertOrUpdateAllowance(allowance)
             showNotification("Saved ${allowance.type} allowance of ₹${allowance.amount.toInt()}")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -203,6 +236,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteAllowance(id)
             showNotification("Allowance removed")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -210,6 +244,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.insertOrUpdatePayment(payment)
             showNotification("Recorded ₹${payment.amount.toInt()} payment (${payment.method})")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -217,6 +252,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deletePayment(id)
             showNotification("Payment removed")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -237,6 +273,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
             val updated = current.copy(manualStatus = status)
             repository.updateAttendanceRecord(updated)
             showNotification("Status marked as $status for $date")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -255,6 +292,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
                 repository.updateAttendanceRecord(updated)
             }
             showNotification("Marked all ${activeStaff.size} active staff Present for $date")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -331,6 +369,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
             )
             repository.updateAttendanceRecord(record)
             showNotification("Updated record for $date")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -339,6 +378,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.insertOrUpdateEmployee(employee)
             showNotification("Saved employee ${employee.name}")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -352,6 +392,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
             if (selectedEmployeeId.value == employeeId) {
                 selectedEmployeeId.value = employees.value.firstOrNull { it.id != employeeId }?.id
             }
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -360,6 +401,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.insertOrUpdateHoliday(holiday)
             showNotification("Holiday saved: ${holiday.name}")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -367,6 +409,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteHoliday(id)
             showNotification("Holiday removed")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -400,6 +443,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.insertOrUpdateLoan(loan)
             showNotification("Loan saved for employee")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -407,6 +451,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteLoan(id)
             showNotification("Loan deleted")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -414,6 +459,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.insertOrUpdateAdvance(advance)
             showNotification("Advance payment recorded")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -421,6 +467,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.deleteAdvance(id)
             showNotification("Advance record deleted")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -429,6 +476,7 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.saveSettings(updated)
             showNotification("Settings updated")
+            triggerAutoBackupIfEnabled()
         }
     }
 
@@ -438,6 +486,17 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
             showNotification("Reset all data to demo defaults")
         }
     }
+
+    // Google Drive Backup & Auto-Restore (via Android SAF + OS Auto Backup)
+    val driveBackupUri = MutableStateFlow(prefs.getString("drive_backup_uri", null))
+    val driveBackupName = MutableStateFlow(prefs.getString("drive_backup_name", "ApsaRox_Backup.apsarox.enc") ?: "ApsaRox_Backup.apsarox.enc")
+    val driveAutoBackupEnabled = MutableStateFlow(prefs.getBoolean("drive_auto_backup_enabled", false))
+    val driveAutoRestoreEnabled = MutableStateFlow(prefs.getBoolean("drive_auto_restore_enabled", true))
+    val driveLastBackupTime = MutableStateFlow(prefs.getString("drive_last_backup_time", "Never") ?: "Never")
+    val isDriveSyncing = MutableStateFlow(false)
+    val hasSavedDrivePassphrase = MutableStateFlow(!securePrefs.getString("drive_vault_pass_enc", null).isNullOrEmpty())
+
+    private var autoBackupJob: Job? = null
 
     // End-to-End Encryption (E2EE) State & Backups
     val securityAuditInfo = MutableStateFlow(CryptoManager.getSecurityAuditInfo())
@@ -451,6 +510,274 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         refreshBackupsList()
+        maybeAutoRestoreOnLaunch()
+    }
+
+    private fun saveDrivePassphrase(passphrase: String) {
+        try {
+            val encrypted = CryptoManager.encryptLocal(passphrase).toSerialized()
+            securePrefs.edit { putString("drive_vault_pass_enc", encrypted) }
+            hasSavedDrivePassphrase.value = true
+        } catch (_: Exception) {
+            hasSavedDrivePassphrase.value = false
+        }
+    }
+
+    private fun loadDrivePassphrase(): String? {
+        val raw = securePrefs.getString("drive_vault_pass_enc", null) ?: return null
+        return try {
+            val payload = EncryptedPayload.fromSerialized(raw) ?: return null
+            CryptoManager.decryptLocal(payload)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveDisplayName(uri: Uri): String {
+        val app = getApplication<Application>()
+        return try {
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else null
+            }
+        } catch (_: Exception) {
+            null
+        } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "ApsaRox_Backup.apsarox.enc"
+    }
+
+    private fun takePersistablePermission(uri: Uri) {
+        val app = getApplication<Application>()
+        try {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            app.contentResolver.takePersistableUriPermission(uri, flags)
+        } catch (_: Exception) {
+            try {
+                app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+                // Provider may not support persistable permissions
+            }
+        }
+    }
+
+    private fun saveLinkedDriveInfo(uri: Uri, name: String) {
+        driveBackupUri.value = uri.toString()
+        driveBackupName.value = name
+        prefs.edit {
+            putString("drive_backup_uri", uri.toString())
+            putString("drive_backup_name", name)
+        }
+    }
+
+    private fun recordBackupSuccess(checksum: String, isoTimestamp: String) {
+        val displayTime = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
+        driveLastBackupTime.value = displayTime
+        lastBackupChecksum.value = checksum
+        prefs.edit {
+            putString("drive_last_backup_time", displayTime)
+            putString("drive_last_backup_checksum", checksum)
+            putString("drive_last_backup_iso", isoTimestamp)
+        }
+    }
+
+    fun setDriveAutoBackupEnabled(enabled: Boolean) {
+        driveAutoBackupEnabled.value = enabled
+        prefs.edit { putBoolean("drive_auto_backup_enabled", enabled) }
+        if (enabled && !driveBackupUri.value.isNullOrEmpty() && hasSavedDrivePassphrase.value) {
+            syncNowToDrive()
+        }
+    }
+
+    fun setDriveAutoRestoreEnabled(enabled: Boolean) {
+        driveAutoRestoreEnabled.value = enabled
+        prefs.edit { putBoolean("drive_auto_restore_enabled", enabled) }
+    }
+
+    fun unlinkGoogleDrive() {
+        driveBackupUri.value = null
+        driveBackupName.value = "ApsaRox_Backup.apsarox.enc"
+        driveAutoBackupEnabled.value = false
+        driveLastBackupTime.value = "Never"
+        hasSavedDrivePassphrase.value = false
+        prefs.edit {
+            remove("drive_backup_uri")
+            remove("drive_backup_name")
+            remove("drive_auto_backup_enabled")
+            remove("drive_last_backup_time")
+            remove("drive_last_backup_checksum")
+            remove("drive_last_backup_iso")
+        }
+        securePrefs.edit { remove("drive_vault_pass_enc") }
+        showNotification("Google Drive backup unlinked")
+    }
+
+    fun linkAndBackupToDrive(uri: Uri, passphrase: String) {
+        if (passphrase.length < 4) {
+            showNotification("Passphrase must be at least 4 characters", true)
+            return
+        }
+        viewModelScope.launch {
+            isDriveSyncing.value = true
+            try {
+                takePersistablePermission(uri)
+                val name = resolveDisplayName(uri)
+                saveLinkedDriveInfo(uri, name)
+                saveDrivePassphrase(passphrase)
+
+                val pkg = repository.exportEncryptedBackup(passphrase)
+                val app = getApplication<Application>()
+                withContext(Dispatchers.IO) {
+                    app.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                        out.write(pkg.toJson().toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: throw IllegalStateException("Unable to write to selected Drive location.")
+                }
+                recordBackupSuccess(pkg.sha256Checksum, pkg.timestamp)
+                showNotification("Backed up to Google Drive: $name")
+            } catch (e: Exception) {
+                showNotification("Drive backup failed: ${e.message}", true)
+            } finally {
+                isDriveSyncing.value = false
+            }
+        }
+    }
+
+    fun syncNowToDrive(silent: Boolean = false) {
+        val uriStr = driveBackupUri.value
+        val passphrase = loadDrivePassphrase()
+        if (uriStr.isNullOrEmpty() || passphrase.isNullOrEmpty()) {
+            if (!silent) {
+                showNotification("Link a Google Drive backup file first", true)
+            }
+            return
+        }
+        viewModelScope.launch {
+            if (isDriveSyncing.value) return@launch
+            isDriveSyncing.value = true
+            try {
+                val uri = uriStr.toUri()
+                val pkg = repository.exportEncryptedBackup(passphrase)
+                val app = getApplication<Application>()
+                withContext(Dispatchers.IO) {
+                    app.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                        out.write(pkg.toJson().toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: throw IllegalStateException("Unable to open Drive file for writing.")
+                }
+                recordBackupSuccess(pkg.sha256Checksum, pkg.timestamp)
+                if (!silent) {
+                    showNotification("Synced latest data to ${driveBackupName.value}")
+                }
+            } catch (e: Exception) {
+                if (!silent) {
+                    showNotification("Drive sync failed: ${e.message}", true)
+                }
+            } finally {
+                isDriveSyncing.value = false
+            }
+        }
+    }
+
+    private fun triggerAutoBackupIfEnabled() {
+        if (!driveAutoBackupEnabled.value) return
+        if (driveBackupUri.value.isNullOrEmpty() || !hasSavedDrivePassphrase.value) return
+        autoBackupJob?.cancel()
+        autoBackupJob = viewModelScope.launch {
+            delay(2500L)
+            syncNowToDrive(silent = true)
+        }
+    }
+
+    fun restoreFromDriveUri(uri: Uri, passphrase: String, rememberAsLinked: Boolean = true) {
+        if (passphrase.isEmpty()) {
+            showNotification("Enter backup passphrase to restore", true)
+            return
+        }
+        viewModelScope.launch {
+            isDriveSyncing.value = true
+            isRestoringBackup.value = true
+            try {
+                if (rememberAsLinked) {
+                    takePersistablePermission(uri)
+                }
+                val app = getApplication<Application>()
+                val content = withContext(Dispatchers.IO) {
+                    app.contentResolver.openInputStream(uri)?.use { input ->
+                        input.bufferedReader(Charsets.UTF_8).readText()
+                    } ?: throw IllegalStateException("Unable to read selected Drive file.")
+                }
+                val pkg = EncryptedBackupPackage.fromJson(content)
+                val result = repository.restoreEncryptedBackup(content, passphrase)
+                result.onSuccess { restored ->
+                    lastRestoreResult.value = restored
+                    if (rememberAsLinked) {
+                        val name = resolveDisplayName(uri)
+                        saveLinkedDriveInfo(uri, name)
+                        saveDrivePassphrase(passphrase)
+                    }
+                    recordBackupSuccess(pkg.sha256Checksum, pkg.timestamp)
+                    showNotification("Restored from Drive: ${restored.employeeCount} staff, ${restored.attendanceCount} logs")
+                }.onFailure { err ->
+                    showNotification("Drive restore failed: ${err.message}", true)
+                }
+            } catch (e: Exception) {
+                showNotification("Drive restore error: ${e.message}", true)
+            } finally {
+                isDriveSyncing.value = false
+                isRestoringBackup.value = false
+            }
+        }
+    }
+
+    fun restoreFromLinkedDrive(passphraseOverride: String? = null) {
+        val uriStr = driveBackupUri.value
+        val pass = passphraseOverride?.takeIf { it.isNotEmpty() } ?: loadDrivePassphrase()
+        if (uriStr.isNullOrEmpty()) {
+            showNotification("No Google Drive backup file linked", true)
+            return
+        }
+        if (pass.isNullOrEmpty()) {
+            showNotification("Enter your backup passphrase to restore", true)
+            return
+        }
+        restoreFromDriveUri(uriStr.toUri(), pass, rememberAsLinked = true)
+    }
+
+    private fun maybeAutoRestoreOnLaunch() {
+        if (!driveAutoRestoreEnabled.value) return
+        val uriStr = driveBackupUri.value ?: return
+        val passphrase = loadDrivePassphrase() ?: return
+
+        viewModelScope.launch {
+            try {
+                val app = getApplication<Application>()
+                val content = withContext(Dispatchers.IO) {
+                    app.contentResolver.openInputStream(uriStr.toUri())?.use { input ->
+                        input.bufferedReader(Charsets.UTF_8).readText()
+                    }
+                } ?: return@launch
+
+                val pkg = EncryptedBackupPackage.fromJson(content)
+                val localEmployeesEmpty = repository.employees.first().isEmpty()
+                val lastChecksum = prefs.getString("drive_last_backup_checksum", "") ?: ""
+                val lastIso = prefs.getString("drive_last_backup_iso", "") ?: ""
+                val isNewerRemote = pkg.sha256Checksum.isNotEmpty() &&
+                    pkg.sha256Checksum != lastChecksum &&
+                    (lastIso.isEmpty() || pkg.timestamp > lastIso)
+
+                if (localEmployeesEmpty || isNewerRemote) {
+                    val result = repository.restoreEncryptedBackup(content, passphrase)
+                    result.onSuccess { restored ->
+                        lastRestoreResult.value = restored
+                        recordBackupSuccess(pkg.sha256Checksum, pkg.timestamp)
+                        showNotification("Auto-restored from Google Drive (${restored.employeeCount} staff)")
+                    }
+                }
+            } catch (_: Exception) {
+                // Silent skip on launch if offline, unpermitted, or passphrase invalid
+            }
+        }
     }
 
     fun refreshBackupsList() {
@@ -659,6 +986,22 @@ class ApsaRoxViewModel(application: Application) : AndroidViewModel(application)
             allowances = allowances.value,
             payments = payments.value
         )
+    }
+
+    fun getMonthSummaryForEmployee(emp: EmployeeEntity): MonthSummary {
+        val y = selectedYear.value
+        val m = selectedMonth.value
+        val empAttMap = currentMonthAttendance.value.filter { it.employeeId == emp.id }.associateBy { it.date }
+        val (summary, _) = repository.calculateMonthSummary(
+            employee = emp,
+            year = y,
+            month = m,
+            attendanceMap = empAttMap,
+            holidays = holidays.value,
+            settings = settings.value,
+            todayDate = getTodayString()
+        )
+        return summary
     }
 
     fun getDailyDayInfoForEmployee(emp: EmployeeEntity, date: String): DayInfo {

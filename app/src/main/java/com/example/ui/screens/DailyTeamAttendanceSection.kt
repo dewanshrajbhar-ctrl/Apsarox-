@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.DayInfo
 import com.example.data.model.EmployeeEntity
+import com.example.data.model.MonthSummary
 import com.example.data.repository.ApsaRoxRepository
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.ApsaRoxViewModel
@@ -29,9 +30,18 @@ import java.util.*
 private fun formatDailyDateHeader(isoDate: String): String {
     return try {
         val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(isoDate)
-        if (parsed != null) SimpleDateFormat("dd MMM, yyyy | EEE", Locale.US).format(parsed) else isoDate
+        if (parsed != null) SimpleDateFormat("dd/MM/yyyy | EEE", Locale.US).format(parsed) else isoDate
     } catch (_: Exception) {
         isoDate
+    }
+}
+
+private fun formatMonthLabel(isoDate: String): String {
+    return try {
+        val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(isoDate)
+        if (parsed != null) SimpleDateFormat("MMM yyyy", Locale.US).format(parsed) else isoDate.take(7)
+    } catch (_: Exception) {
+        isoDate.take(7)
     }
 }
 
@@ -45,7 +55,7 @@ private fun formatTo12Hr(hhmm: String): String {
 }
 
 /**
- * Page 5 Reference: Daily Team Attendance dashboard with Date Switcher,
+ * Daily Team Attendance dashboard with Date Switcher, Monthly Working Days strip,
  * 6-tile KPI grid (Present, Absent, Half Day, Paid Leave, Less Hours, Overtime Hours),
  * Search Staff bar, and interactive per-staff Punch In/Out cards.
  */
@@ -59,6 +69,21 @@ fun DailyTeamAttendanceContent(
 ) {
     val activeEmployees = employees.filter { it.active }
     val allDayInfos = activeEmployees.map { emp -> emp to viewModel.getDailyDayInfoForEmployee(emp, selectedDate) }
+    val currentMonthAttendance by viewModel.currentMonthAttendance.collectAsState()
+    val holidays by viewModel.holidays.collectAsState()
+    val settings by viewModel.settings.collectAsState()
+    val selectedYear by viewModel.selectedYear.collectAsState()
+    val selectedMonth by viewModel.selectedMonth.collectAsState()
+
+    val todayDate = remember(selectedDate) { viewModel.getTodayString() }
+    val isViewingToday = selectedDate == todayDate
+
+    val empMonthSummaries = remember(activeEmployees, selectedYear, selectedMonth, currentMonthAttendance, holidays, settings) {
+        activeEmployees.associate { emp -> emp.id to viewModel.getMonthSummaryForEmployee(emp) }
+    }
+    val primarySummary = empMonthSummaries.values.firstOrNull()
+    val monthWorkingDays = primarySummary?.workingDays ?: 0
+    val monthOffAndHolidayDays = (primarySummary?.weeklyOffDays ?: 0) + (primarySummary?.holidayDays ?: 0)
 
     val presentCount = allDayInfos.count { it.second.status == "Present" || it.second.status == "WFH" }
     val absentCount = allDayInfos.count { it.second.status == "Absent" }
@@ -75,38 +100,150 @@ fun DailyTeamAttendanceContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Date Navigation Header (< 25 Sep, 2026 | Fri >)
+        // Date Navigation Header (< 25 Sep, 2026 | Fri >) + Current Date Strip
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { viewModel.shiftDailyDate(-1) },
+                        modifier = Modifier.testTag("daily_prev_date_button")
+                    ) {
+                        Icon(Icons.Default.ChevronLeft, contentDescription = "Previous Day", tint = MaterialTheme.colorScheme.secondary)
+                    }
+
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = formatDailyDateHeader(selectedDate),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (isViewingToday) {
+                            Text(
+                                text = "Current Date (Today)",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = StatusGreen
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { viewModel.shiftDailyDate(1) },
+                        modifier = Modifier.testTag("daily_next_date_button")
+                    ) {
+                        Icon(Icons.Default.ChevronRight, contentDescription = "Next Day", tint = MaterialTheme.colorScheme.secondary)
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clickable(enabled = !isViewingToday) { viewModel.jumpDailyToToday() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .testTag("daily_current_date_row"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Today,
+                            contentDescription = "Current Date",
+                            tint = if (isViewingToday) StatusGreen else MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Today: ${formatDailyDateHeader(todayDate)}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = if (isViewingToday) StatusGreen.copy(alpha = 0.15f) else MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = if (isViewingToday) "TODAY" else "Go to Today",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isViewingToday) StatusGreen else MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Monthly Working Days Strip
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("daily_working_days_strip")
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = { viewModel.shiftDailyDate(-1) },
-                    modifier = Modifier.testTag("daily_prev_date_button")
-                ) {
-                    Icon(Icons.Default.ChevronLeft, contentDescription = "Previous Day", tint = MaterialTheme.colorScheme.secondary)
+                Column {
+                    Text(
+                        text = "${formatMonthLabel(selectedDate)} · Working Days",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${monthWorkingDays}d",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
                 }
-
-                Text(
-                    text = formatDailyDateHeader(selectedDate),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                IconButton(
-                    onClick = { viewModel.shiftDailyDate(1) },
-                    modifier = Modifier.testTag("daily_next_date_button")
-                ) {
-                    Icon(Icons.Default.ChevronRight, contentDescription = "Next Day", tint = MaterialTheme.colorScheme.secondary)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Off / Holidays",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${monthOffAndHolidayDays}d",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "Active Staff",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${activeEmployees.size}",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = StatusGreen
+                    )
                 }
             }
         }
@@ -185,6 +322,8 @@ fun DailyTeamAttendanceContent(
             DailyStaffAttendanceCard(
                 employee = emp,
                 dayInfo = info,
+                monthSummary = empMonthSummaries[emp.id],
+                paidLeaveEnabled = settings.paidLeave,
                 onPunchIn = { viewModel.punchEmployeeOnDate(emp.id, selectedDate, true) },
                 onPunchOut = { viewModel.punchEmployeeOnDate(emp.id, selectedDate, false) },
                 onClear = { viewModel.clearAttendanceDay(emp.id, selectedDate) },
@@ -221,6 +360,8 @@ private fun DailyKpiTile(
 private fun DailyStaffAttendanceCard(
     employee: EmployeeEntity,
     dayInfo: DayInfo,
+    monthSummary: MonthSummary?,
+    paidLeaveEnabled: Boolean,
     onPunchIn: () -> Unit,
     onPunchOut: () -> Unit,
     onClear: () -> Unit,
@@ -231,6 +372,10 @@ private fun DailyStaffAttendanceCard(
     var expanded by remember { mutableStateOf(false) }
     val firstIn = dayInfo.ins.firstOrNull()
     val lastOut = dayInfo.outs.lastOrNull()
+    val paidDays = monthSummary?.let {
+        it.presentDays + it.wfhDays + (it.halfDays * 0.5) + (if (paidLeaveEnabled) it.leaveDays else 0)
+    } ?: 0.0
+    val paidDaysLabel = if (paidDays % 1.0 == 0.0) paidDays.toInt().toString() else String.format(Locale.US, "%.1f", paidDays)
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -260,6 +405,14 @@ private fun DailyStaffAttendanceCard(
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (monthSummary != null) {
+                        Text(
+                            "$paidDaysLabel / ${monthSummary.workingDays} working days",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
                 }
 
                 Text(

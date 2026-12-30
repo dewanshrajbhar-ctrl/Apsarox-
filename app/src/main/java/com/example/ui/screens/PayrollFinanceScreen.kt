@@ -21,6 +21,7 @@ import com.example.data.model.LoanEntity
 import com.example.data.model.SalarySummary
 import com.example.data.repository.ApsaRoxRepository
 import com.example.ui.theme.BrandPrimary
+import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusRed
 import com.example.ui.viewmodel.ApsaRoxViewModel
@@ -134,9 +135,9 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
                         OutlinedButton(
                             onClick = {
                                 val csvContent = buildString {
-                                    append("EID,Name,Monthly Salary,Working Days,Present,Payable Days,Earned,OT Amount,Late Fine,Loan EMI,Advance,Net Salary\n")
+                                    append("EID,Name,Monthly Salary,Working Days,Present,Payable Days,Earned,OT Amount,Late Fine,Loan EMI,Pending Loan,Advance,Net Salary\n")
                                     salarySummaries.forEach { s ->
-                                        append("${s.employee.eid},\"${s.employee.name}\",${s.employee.salary},${s.monthSummary.workingDays},${s.monthSummary.presentDays},${s.payableDays},${s.earnedSalary},${s.otAmount},${s.lateDeduction},${s.loanEmi},${s.advanceDeduction},${s.netSalary}\n")
+                                        append("${s.employee.eid},\"${s.employee.name}\",${s.employee.salary},${s.monthSummary.workingDays},${s.monthSummary.presentDays},${s.payableDays},${s.earnedSalary},${s.otAmount},${s.lateDeduction},${s.loanEmi},${s.pendingLoanBalance},${s.advanceDeduction},${s.netSalary}\n")
                                     }
                                 }
                                 val sendIntent = Intent().apply {
@@ -338,6 +339,18 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
                         }
                     }
 
+                    if (item.loanEmi > 0 || item.pendingLoanBalance > 0) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Pending Loan Balance", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                formatInr(item.pendingLoanBalance),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (item.pendingLoanBalance > 0) StatusAmber else StatusGreen
+                            )
+                        }
+                    }
+
                     if (item.allowancesTotal > 0) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Allowances / Bonus", fontSize = 13.sp, color = StatusGreen)
@@ -535,6 +548,16 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
                             Text("-${formatInr(slip.loanEmi)}", color = StatusRed)
                         }
                     }
+                    if (slip.loanEmi > 0 || slip.pendingLoanBalance > 0) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            Text("Pending Loan Balance:")
+                            Text(
+                                formatInr(slip.pendingLoanBalance),
+                                color = if (slip.pendingLoanBalance > 0) StatusAmber else StatusGreen,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                     if (slip.advanceDeduction > 0) {
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                             Text("Advance Deduction:")
@@ -585,6 +608,7 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
                                 if (slip.otAmount > 0) append("Overtime Pay: +${formatInr(slip.otAmount)}\n")
                                 if (slip.lateDeduction > 0) append("Late Deduction: -${formatInr(slip.lateDeduction)}\n")
                                 if (slip.loanEmi > 0) append("Loan EMI: -${formatInr(slip.loanEmi)}\n")
+                                if (slip.pendingLoanBalance > 0) append("Pending Loan Balance: ${formatInr(slip.pendingLoanBalance)}\n")
                                 if (slip.advanceDeduction > 0) append("Advance Recovery: -${formatInr(slip.advanceDeduction)}\n")
                                 append("────────────────────\n")
                                 append("*NET PAYABLE: ${formatInr(slip.netSalary)}*\n")
