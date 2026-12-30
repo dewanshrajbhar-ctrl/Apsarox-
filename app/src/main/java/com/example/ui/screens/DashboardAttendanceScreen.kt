@@ -45,10 +45,11 @@ fun DashboardAttendanceScreen(viewModel: ApsaRoxViewModel) {
     val selectedDailyDate by viewModel.selectedDailyDate.collectAsState()
     val dailySearchQuery by viewModel.dailySearchQuery.collectAsState()
     val currentMonthAttendance by viewModel.currentMonthAttendance.collectAsState()
+    val holidays by viewModel.holidays.collectAsState()
     val settings by viewModel.settings.collectAsState()
 
     val currentEmployee = employees.find { it.id == selectedEmpId } ?: employees.firstOrNull()
-    val (monthSummary, dayInfos) = remember(currentEmployee, selectedYear, selectedMonth, currentMonthAttendance, settings) {
+    val (monthSummary, dayInfos) = remember(currentEmployee, selectedYear, selectedMonth, currentMonthAttendance, holidays, settings) {
         viewModel.getDayInfoListForSelectedEmployee()
     }
     val todayDate = viewModel.getTodayString()

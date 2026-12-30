@@ -52,6 +52,8 @@ fun StaffLedgerScreen(
     val allowances by viewModel.allowances.collectAsState()
     val payments by viewModel.payments.collectAsState()
     val loans by viewModel.loans.collectAsState()
+    val advances by viewModel.advances.collectAsState()
+    val holidays by viewModel.holidays.collectAsState()
     val currentMonthAttendance by viewModel.currentMonthAttendance.collectAsState()
 
     val employee = employees.find { it.id == employeeId }
@@ -72,7 +74,8 @@ fun StaffLedgerScreen(
     val monthLabel = monthNames.getOrElse(selectedMonth - 1) { "" }
 
     val salarySummary = remember(
-        employee, selectedYear, selectedMonth, currentMonthAttendance, deductions, allowances, payments, loans, settings
+        employee, selectedYear, selectedMonth, currentMonthAttendance,
+        deductions, allowances, payments, loans, advances, holidays, settings
     ) {
         viewModel.getSalarySummaryForEmployee(employeeId)
     }

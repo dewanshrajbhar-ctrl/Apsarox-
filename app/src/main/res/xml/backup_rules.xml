@@ -2,5 +2,4 @@
 <full-backup-content>
     <include domain="database" path="."/>
     <include domain="sharedpref" path="apsarox_prefs.xml"/>
-    <exclude domain="sharedpref" path="apsarox_secure_prefs.xml"/>
 </full-backup-content>

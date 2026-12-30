@@ -41,13 +41,18 @@ fun PayrollFinanceScreen(viewModel: ApsaRoxViewModel) {
     val selectedYear by viewModel.selectedYear.collectAsState()
     val selectedMonth by viewModel.selectedMonth.collectAsState()
     val settings by viewModel.settings.collectAsState()
+    val currentMonthAttendance by viewModel.currentMonthAttendance.collectAsState()
+    val holidays by viewModel.holidays.collectAsState()
 
     val monthNames = listOf(
         "January", "February", "March", "April", "May", "June",
         "July", "August", "September", "October", "November", "December"
     )
 
-    val salarySummaries = remember(employees, loans, advances, deductions, allowances, payments, selectedYear, selectedMonth, settings) {
+    val salarySummaries = remember(
+        employees, loans, advances, deductions, allowances, payments,
+        currentMonthAttendance, holidays, selectedYear, selectedMonth, settings
+    ) {
         viewModel.getSalarySummaries()
     }
     val totalNetPayable = salarySummaries.sumOf { it.netSalary }

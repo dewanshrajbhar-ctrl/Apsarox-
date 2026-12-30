@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.net.toUri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -241,10 +242,13 @@ fun GoogleDriveBackupSection(viewModel: ApsaRoxViewModel) {
                             if (hasSavedPassphrase) {
                                 viewModel.syncNowToDrive()
                             } else {
-                                passphraseInput = ""
-                                showPassphraseText = false
-                                passphraseMode = DrivePassphraseMode.BACKUP_NEW
-                                pendingUri = Uri.parse(driveUri)
+                                val currentUri = driveUri
+                                if (currentUri != null) {
+                                    passphraseInput = ""
+                                    showPassphraseText = false
+                                    passphraseMode = DrivePassphraseMode.BACKUP_NEW
+                                    pendingUri = currentUri.toUri()
+                                }
                             }
                         },
                         enabled = !isSyncing,
